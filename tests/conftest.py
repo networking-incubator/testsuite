@@ -4,11 +4,11 @@ import logging
 import os
 import socket
 import subprocess
-from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
 import pytest
 import requests
+from k8s_helpers import capture_deployment_logs, delete_namespace, ensure_namespace
 from kubernetes import client as k8s_client
 from kubernetes import config as k8s_config
 
@@ -87,6 +87,21 @@ def pytest_addoption(parser):
         help="Name of the Kubernetes Deployment to read logs from. Required by "
         "the deployment_logs fixture. Falls back to the DEPLOYMENT env var.",
     )
+    parser.addoption(
+        "--keep-resources",
+        action="store_true",
+        default=os.environ.get("KEEP_RESOURCES", "").lower() in ("1", "true", "yes"),
+        help="Don't delete namespaces/objects created by fixtures at teardown. "
+        "Combined with those same fixtures' namespace creation now tolerating "
+        "AlreadyExists, a repeat run reuses what the last run left behind "
+        "instead of recreating everything from scratch. Falls back to the "
+        "KEEP_RESOURCES env var.",
+    )
+
+
+@pytest.fixture(scope="session")
+def keep_resources(request):
+    return request.config.getoption("--keep-resources")
 
 
 @pytest.fixture(scope="session")
@@ -197,6 +212,21 @@ def extra_headers(request):
     return headers
 
 
+def _truncated_body(body, limit=200):
+    """Render a request body for logging/repr: decode bytes, cap the length.
+
+    A multipart upload's body can be large and partly binary, so this is
+    about "what was roughly sent", not a faithful reproduction.
+    """
+    if body is None:
+        return "<none>"
+    if isinstance(body, bytes):
+        body = body.decode("utf-8", "replace")
+    if len(body) > limit:
+        return f"{body[:limit]!r}...<{len(body) - limit} more bytes>"
+    return repr(body)
+
+
 class HttpClient:
     """Wraps a requests.Session so every call funnels through request().
 
@@ -209,7 +239,9 @@ class HttpClient:
         self.last_response = None
 
     def request(self, method, url, **kwargs):
+        logger.info("http: %s %s %s", method, url, _format_call((), kwargs))
         self.last_response = self._session.request(method, url, **kwargs)
+        logger.debug("http: %s %s -> %s", method, url, self.last_response.status_code)
         return self.last_response
 
     def get(self, url, **kwargs):
@@ -220,6 +252,18 @@ class HttpClient:
 
     def head(self, url, **kwargs):
         return self.request("HEAD", url, **kwargs)
+
+    def __repr__(self):
+        host = self._session.headers.get("Host", "<no Host header>")
+        if self.last_response is None:
+            last = "no request sent yet"
+        else:
+            request = self.last_response.request
+            last = (
+                f"{request.method} {self.last_response.url} "
+                f"body={_truncated_body(request.body)} -> {self.last_response.status_code}"
+            )
+        return f"<HttpClient host={host!r} last={last}>"
 
 
 @pytest.fixture(scope="session")
@@ -341,7 +385,7 @@ SHARED_NAMESPACE = "waf-shared-tests"
 
 
 @pytest.fixture(scope="session")
-def shared_namespace(run_cli):
+def shared_namespace(run_cli, keep_resources):
     """A single namespace reused by most test cases, created once per
     session (lazily, on first use) instead of once per module or test.
 
@@ -362,19 +406,14 @@ def shared_namespace(run_cli):
     than relying on this namespace delete for cleanup; otherwise a leftover
     Engine's finalizer can get stranded with nothing left to clear it,
     exactly the failure mode tests/reproducers/engine demonstrates.
+
+    Creation tolerates the namespace already existing (ensure_namespace), and
+    teardown is skipped entirely under --keep-resources (delete_namespace) -
+    together, a repeat run reuses whatever the previous run left behind.
     """
-    result = run_cli("kubectl", "create", "namespace", SHARED_NAMESPACE)
-    assert result.returncode == 0, f"namespace creation failed: {result.stderr}"
+    ensure_namespace(run_cli, SHARED_NAMESPACE)
     yield SHARED_NAMESPACE
-    run_cli(
-        "kubectl",
-        "delete",
-        "namespace",
-        SHARED_NAMESPACE,
-        "--ignore-not-found",
-        "--timeout=60s",
-        timeout=90,
-    )
+    delete_namespace(run_cli, SHARED_NAMESPACE, keep_resources)
 
 
 @pytest.fixture
@@ -397,33 +436,7 @@ def deployment_logs(request, k8s_apps_api, k8s_core_api):
         yield
         return
 
-    deployment = k8s_apps_api.read_namespaced_deployment(deployment_name, namespace)
-    match_labels = deployment.spec.selector.match_labels
-    label_selector = ",".join(f"{k}={v}" for k, v in match_labels.items())
-    since = datetime.now(UTC)
-
-    logger.warning(
-        f"Capturing deployment log: {namespace=} {deployment_name=} {match_labels=} {label_selector=} {since=}"
-    )
-
-    yield
-
-    pods = k8s_core_api.list_namespaced_pod(namespace, label_selector=label_selector)
-    # since_time isn't supported by this client version; round up and pad
-    # by a second so truncation never drops the earliest line.
-    since_seconds = int((datetime.now(UTC) - since).total_seconds()) + 1
-    for pod in pods.items:
-        try:
-            text = k8s_core_api.read_namespaced_pod_log(
-                pod.metadata.name,
-                namespace,
-                since_seconds=since_seconds,
-                timestamps=True,
-            )
-        except k8s_client.exceptions.ApiException:
-            continue
-        for line in text.splitlines():
-            logger.warning("[%s] %s", pod.metadata.name, line)
+    yield from capture_deployment_logs(k8s_apps_api, k8s_core_api, namespace, deployment_name)
 
 
 @pytest.fixture

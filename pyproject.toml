@@ -70,10 +70,14 @@ markers = [
     "chain: multi-step chained attack scenarios",
     "body_inspection: request body inspection across body framing variants",
 ]
-log_file_level="debug"
-log_cli_level="debug"
-log_cli="True"
-log_level="debug"
+log_file_level="warning"
+#log_cli_level="debug"
+#log_cli="True"
+#log_level="debug"
+
+
+junit_logging="all"
+
 
 [dependency-groups]
 dev = [
