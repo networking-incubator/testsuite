@@ -1,8 +1,19 @@
+# GATEWAY_URL, NAMESPACE, DEPLOYMENT are exported so pytest can pick them up
+# straight from the environment (see pytest_addoption in tests/conftest.py).
 GATEWAY_URL ?= http://localhost:10000/
-# Extra headers for every request, e.g. HEADERS="--header 'Host: waf.example.com'"
+# Namespace/Deployment of the WAF, for the deployment_logs fixture. Both are
+# required together to capture pod logs; harmless to leave unset otherwise.
+NAMESPACE ?=
+DEPLOYMENT ?=
+export GATEWAY_URL NAMESPACE DEPLOYMENT
+
+# Host header sent with every request; pytest defaults this to waf.example.com
+# when unset. Not env-backed: plain HOST is commonly pre-set by the shell/OS.
+HOST ?=
+# Extra pytest args, e.g. HEADERS="--header 'X-Debug: 1'"
 HEADERS ?=
 
-PYTEST:=uv run pytest --url $(GATEWAY_URL) $(HEADERS)
+PYTEST:=uv run pytest $(if $(HOST),--host $(HOST)) $(HEADERS)
 
 
 .PHONY: uv-env

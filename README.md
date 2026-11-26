@@ -10,11 +10,16 @@ Tests are split by what a failure means:
 ## Running locally
 
 Needs [uv](https://docs.astral.sh/uv/). `GATEWAY_URL` points at a deployed
-gateway, `HEADERS` adds a header to every request:
+gateway. Every request is sent with `Host: waf.example.com` by default, so a
+bare-IP `GATEWAY_URL` still routes to the right virtual host; `HOST`
+overrides it, and `HEADERS` adds or overrides any other header. `NAMESPACE`
+and `DEPLOYMENT` are the WAF's Kubernetes namespace and Deployment name,
+needed only to capture pod logs on test failure:
 
 ```sh
 make test GATEWAY_URL=http://172.18.255.127
-make test-attack GATEWAY_URL=http://gateway:10000 HEADERS="--header 'Host: waf.example.com'"
+make test-attack GATEWAY_URL=http://gateway:10000 HOST=other.example.com
+make test NAMESPACE=waf DEPLOYMENT=coraza
 ```
 
 Other targets: `test-true` (legitimate traffic), `test-rules`, `test-engine`,
