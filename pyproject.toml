@@ -8,7 +8,6 @@ dependencies = [
     "requests>=2.32",
     "kubernetes>=30.0",
 ]
-#"pytest-html-reporter>=0.4",
 
 [tool.ruff]
 line-length = 100
@@ -39,10 +38,18 @@ parametrize-names-type = "csv"
 
 [tool.pytest.ini_options]
 pythonpath = ["tests"]
-addopts = "-q"
+# reproducers is excluded by default: it scales the live operator Deployment
+# to zero replicas to demonstrate a known bug (see tests/reproducers). Run it
+# explicitly with `-m reproducers`.
+addopts = "-m 'not reproducers' -v"
 markers = [
     "rules: CRS detection coverage - applied automatically to tests/rules",
     "engine: WAF connector behavior - applied automatically to tests/engine",
+    "lifecycle: operator Helm install/uninstall - applied automatically to tests/lifecycle",
+    "getting_started: tutorial walkthroughs - applied automatically to tests/getting_started",
+    "reproducers: known-bug reproductions - applied automatically to tests/reproducers, excluded by default",
+    "sut_info: SUT identification (operator image/version/WASM plugin) - applied automatically to tests/sut_info",
+    "crd: CRD schema/admission behavior - applied automatically to tests/crd",
     "normal: legitimate traffic that should pass through the WAF",
     "attack: attack payloads that should be blocked (403)",
     "sqli: CRS 942 - SQL injection",
@@ -64,6 +71,9 @@ markers = [
     "body_inspection: request body inspection across body framing variants",
 ]
 log_file_level="debug"
+log_cli_level="debug"
+log_cli="True"
+log_level="debug"
 
 [dependency-groups]
 dev = [

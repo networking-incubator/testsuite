@@ -1,0 +1,8 @@
+apiVersion: waf.k8s.coraza.io/v1alpha1
+kind: RuleSet
+metadata:
+  name: tutorial-ruleset
+spec:
+  sources:
+    - name: base-rules
+    - name: block-attack

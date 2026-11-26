@@ -1,7 +1,9 @@
+import functools
 import http.client
 import logging
 import os
 import socket
+import subprocess
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
@@ -9,7 +11,46 @@ import pytest
 import requests
 from kubernetes import client as k8s_client
 from kubernetes import config as k8s_config
-from pytest_html_reporter import attach_api
+
+
+logger = logging.getLogger(__name__)
+
+
+def _format_call(args, kwargs):
+    parts = [repr(a) for a in args]
+    parts += [f"{k}={v!r}" for k, v in kwargs.items()]
+    return ", ".join(parts)
+
+
+class _LoggingApiProxy:
+    """Wraps a kubernetes client API object so every call is logged - the
+    client-call equivalent of run_cli, with no changes needed at any call
+    site, current or future.
+
+    Logs the method and its arguments at INFO before calling it, and the
+    return value at DEBUG after - mirroring run_cli's "$ command" / stdout
+    split. __getattr__ forwards everything else (non-callable attributes,
+    e.g. .api_client) straight through to the wrapped object.
+    """
+
+    def __init__(self, api):
+        self._api = api
+
+    def __getattr__(self, name):
+        attr = getattr(self._api, name)
+        if not callable(attr):
+            return attr
+
+        qualname = f"{type(self._api).__name__}.{name}"
+
+        @functools.wraps(attr)
+        def wrapped(*args, **kwargs):
+            logger.info("k8s: %s(%s)", qualname, _format_call(args, kwargs))
+            result = attr(*args, **kwargs)
+            logger.debug("k8s: %s -> %r", qualname, result)
+            return result
+
+        return wrapped
 
 
 def pytest_addoption(parser):
@@ -70,16 +111,76 @@ BLOCKED = (403, 413)
 MALFORMED = 400
 
 
+DIRECTORY_MARKERS = (
+    "rules",
+    "engine",
+    "lifecycle",
+    "getting_started",
+    "reproducers",
+    "sut_info",
+    "crd",
+)
+
+
 def pytest_collection_modifyitems(items):
-    """Mark every test with the directory it lives in: rules/ or engine/.
+    """Mark every test with whichever of DIRECTORY_MARKERS it lives under.
 
     A rules/ failure means the ruleset missed or over-matched a payload.
     An engine/ failure means the connector mishandled the request itself.
+    A lifecycle/ failure means installing or uninstalling the operator failed.
+    A getting_started/ failure means the tutorial itself is broken.
+    A reproducers/ test demonstrates a known bug; see its own docstring.
+    A sut_info/ failure means the operator's own Deployment/Pod/image
+    couldn't be identified at all.
+    A crd/ failure means a CRD's own schema/admission is broken, independent
+    of any reconciler behavior.
+
+    `reproducers` and `crd` are listed so the nested `engine` part can't
+    match first: path.parts is scanned outer-to-inner and the loop takes the
+    first hit, so tests/reproducers/engine/... gets `reproducers` and
+    tests/crd/engine/... gets `crd`, neither gets `engine`.
     """
     for item in items:
-        parent = item.path.parent.name
-        if parent in ("rules", "engine"):
-            item.add_marker(getattr(pytest.mark, parent))
+        for part in item.path.parts:
+            if part in DIRECTORY_MARKERS:
+                item.add_marker(getattr(pytest.mark, part))
+                break
+
+
+@pytest.fixture(scope="session")
+def run_cli():
+    """Run a local CLI command (helm, kubectl, ...), logging it and its output.
+
+    Returns the subprocess.CompletedProcess uninspected - callers assert on
+    .returncode themselves, so failure messages stay specific to each step.
+    Logged at INFO/DEBUG so `pytest --log-cli-level=info` (or a failure's
+    "Captured log call" section) shows exactly what ran, in test order.
+    Session-scoped (it holds no state) so module/session-scoped fixtures
+    elsewhere, like helm_repo, can depend on it too.
+    """
+
+    def run(*args, timeout=120):
+        logger.info("$ %s", " ".join(args))
+        try:
+            result = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            # A hung command (e.g. `kubectl delete namespace` waiting on a
+            # namespace stuck in Terminating behind a dead finalizer/webhook)
+            # would otherwise block the whole test run forever.
+            logger.warning("command timed out after %ss: %s", timeout, " ".join(args))
+            return subprocess.CompletedProcess(
+                args,
+                returncode=124,
+                stdout=exc.stdout or "",
+                stderr=exc.stderr or f"timed out after {timeout}s",
+            )
+        if result.stdout:
+            logger.debug("stdout:\n%s", result.stdout)
+        if result.stderr:
+            logger.debug("stderr:\n%s", result.stderr)
+        return result
+
+    return run
 
 
 @pytest.fixture(scope="session")
@@ -99,8 +200,7 @@ def extra_headers(request):
 class HttpClient:
     """Wraps a requests.Session so every call funnels through request().
 
-    A single chokepoint for hooking HTTP calls made by tests - currently
-    used to attach each call to the HTML report, but it's also where any
+    A single chokepoint for hooking HTTP calls made by tests - where any
     future cross-cutting behavior (logging, retries, metrics) belongs.
     """
 
@@ -110,7 +210,6 @@ class HttpClient:
 
     def request(self, method, url, **kwargs):
         self.last_response = self._session.request(method, url, **kwargs)
-        attach_api(self.last_response)
         return self.last_response
 
     def get(self, url, **kwargs):
@@ -203,7 +302,7 @@ def k8s_apps_api():
         k8s_config.load_kube_config()
     except k8s_config.ConfigException:
         k8s_config.load_incluster_config()
-    return k8s_client.AppsV1Api()
+    return _LoggingApiProxy(k8s_client.AppsV1Api())
 
 
 @pytest.fixture(scope="session")
@@ -212,13 +311,73 @@ def k8s_core_api():
         k8s_config.load_kube_config()
     except k8s_config.ConfigException:
         k8s_config.load_incluster_config()
-    return k8s_client.CoreV1Api()
+    return _LoggingApiProxy(k8s_client.CoreV1Api())
 
 
-logger = logging.getLogger(__name__)
+@pytest.fixture(scope="session")
+def k8s_custom_api():
+    """CustomObjectsApi client, for CRDs (Engine, RuleSet, RuleSource, ...)
+    with no typed model in the kubernetes client - reads/writes go through
+    plain dicts instead, same shape as `kubectl get ... -o json`.
+    """
+    try:
+        k8s_config.load_kube_config()
+    except k8s_config.ConfigException:
+        k8s_config.load_incluster_config()
+    return _LoggingApiProxy(k8s_client.CustomObjectsApi())
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture(scope="session")
+def k8s_version_api():
+    """VersionApi client, for the API server's own /version endpoint."""
+    try:
+        k8s_config.load_kube_config()
+    except k8s_config.ConfigException:
+        k8s_config.load_incluster_config()
+    return _LoggingApiProxy(k8s_client.VersionApi())
+
+
+SHARED_NAMESPACE = "waf-shared-tests"
+
+
+@pytest.fixture(scope="session")
+def shared_namespace(run_cli):
+    """A single namespace reused by most test cases, created once per
+    session (lazily, on first use) instead of once per module or test.
+
+    Namespace deletion is slow - and can hang entirely if anything inside
+    picks up a finalizer (see tests/reproducers/engine) - so recreating one
+    per test module buys nothing once tests clean up their own objects and
+    use unique names, and costs real wall-clock time across the suite.
+
+    Tests that need real isolation should keep their own dedicated namespace
+    instead of this one - e.g. tests/getting_started, which exercises actual
+    Gateway/Engine reconciliation and must tear its resources down before
+    tests/lifecycle uninstalls the operator (see that module's own
+    cleanup_namespace fixture and its module-vs-session-scope history).
+
+    Because this is session-scoped, its teardown runs at the very end of the
+    whole run - including after tests/lifecycle has uninstalled the operator
+    - so callers MUST delete whatever they create in here themselves rather
+    than relying on this namespace delete for cleanup; otherwise a leftover
+    Engine's finalizer can get stranded with nothing left to clear it,
+    exactly the failure mode tests/reproducers/engine demonstrates.
+    """
+    result = run_cli("kubectl", "create", "namespace", SHARED_NAMESPACE)
+    assert result.returncode == 0, f"namespace creation failed: {result.stderr}"
+    yield SHARED_NAMESPACE
+    run_cli(
+        "kubectl",
+        "delete",
+        "namespace",
+        SHARED_NAMESPACE,
+        "--ignore-not-found",
+        "--timeout=60s",
+        timeout=90,
+    )
+
+
+@pytest.fixture
 def deployment_logs(request, k8s_apps_api, k8s_core_api):
     """Log the --deployment pods' output produced during the test.
 
@@ -243,7 +402,9 @@ def deployment_logs(request, k8s_apps_api, k8s_core_api):
     label_selector = ",".join(f"{k}={v}" for k, v in match_labels.items())
     since = datetime.now(UTC)
 
-    logger.warning(f"Capturing deployment log: {namespace=} {deployment_name=} {match_labels=} {label_selector=} {since=}")
+    logger.warning(
+        f"Capturing deployment log: {namespace=} {deployment_name=} {match_labels=} {label_selector=} {since=}"
+    )
 
     yield
 
@@ -278,6 +439,7 @@ def loggs():
     logger.warning("warning LOG")
     logger.error("error LOG")
     logger.fatal("fatal LOG")
+
 
 @pytest.fixture
 def socket_request(gateway_url):

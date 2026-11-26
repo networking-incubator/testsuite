@@ -44,29 +44,6 @@ check: uv-env
 	uv run ruff check .
 	uv run ruff format --check .
 
-.PHONY: test-true
-test-true: uv-env
-	$(PYTEST) -m normal
-
-.PHONY: test-attack
-test-attack: uv-env
-	$(PYTEST) -m attack
-
-# CRS detection coverage - a failure here is a ruleset or tuning problem.
-.PHONY: test-rules
-test-rules: uv-env
-	$(PYTEST) -m rules
-
-# WAF connector behavior - a failure here is an engine problem.
-.PHONY: test-engine
-test-engine: uv-env
-	$(PYTEST) -m engine
-
-.PHONY: test-multipart
-test-multipart: uv-env
-	$(PYTEST) -m multipart
-
-
 # --- containerized suite -----------------------------------------------
 # Run the same suite from an image against an already deployed gateway.
 # GATEWAY_URL must be reachable from inside the container; for a gateway on
@@ -132,30 +109,6 @@ image-smoke:
 		exit 1; \
 	fi
 	@echo "smoke: ok"
-
-.PHONY: image-test
-image-test:
-	$(call run-image,)
-
-.PHONY: image-test-true
-image-test-true:
-	$(call run-image,-m normal)
-
-.PHONY: image-test-attack
-image-test-attack:
-	$(call run-image,-m attack)
-
-.PHONY: image-test-rules
-image-test-rules:
-	$(call run-image,-m rules)
-
-.PHONY: image-test-engine
-image-test-engine:
-	$(call run-image,-m engine)
-
-.PHONY: image-test-multipart
-image-test-multipart:
-	$(call run-image,-m multipart)
 
 .PHONY: image-clean
 image-clean:

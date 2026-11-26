@@ -1,0 +1,12 @@
+apiVersion: waf.k8s.coraza.io/v1alpha1
+kind: Engine
+metadata:
+  name: tutorial-engine
+spec:
+  ruleSet:
+    name: tutorial-ruleset
+  target:
+    type: Gateway
+    name: waf-gateway
+    provider: Istio
+  failurePolicy: fail

@@ -1,0 +1,14 @@
+apiVersion: waf.k8s.coraza.io/v1alpha1
+kind: Engine
+metadata:
+  name: stuck-engine
+spec:
+  # The RuleSet/Gateway don't need to exist: the operator adds its finalizer
+  # to an Engine on first reconcile, before resolving either reference.
+  ruleSet:
+    name: nonexistent-ruleset
+  target:
+    type: Gateway
+    name: nonexistent-gateway
+    provider: Istio
+  failurePolicy: fail
