@@ -1,16 +1,25 @@
 # Web Application Firewall Engine Test Suite
 
-Set of verification requests for Web Application Firewall.
+A pytest-based test suite that verifies [OWASP CRS](https://coreruleset.org/)
+detection coverage and WAF engine connector behavior. It sends crafted HTTP
+requests to a deployed gateway and asserts that legitimate traffic passes
+through while attack payloads are blocked.
 
 Tests are split by what a failure means:
 
 - `tests/rules` - CRS detection coverage; a failure is a ruleset or tuning problem.
 - `tests/engine` - WAF connector behavior; a failure is an engine problem.
 
+## Prerequisites
+
+- **Python 3.12+**
+- **[uv](https://docs.astral.sh/uv/)** - dependency management and virtual environment
+- **podman** or **docker** - only needed for containerized runs
+
 ## Running locally
 
-Needs [uv](https://docs.astral.sh/uv/). `GATEWAY_URL` points at a deployed
-gateway, `HEADERS` adds a header to every request:
+`GATEWAY_URL` points at a deployed gateway, `HEADERS` adds a header to every
+request:
 
 ```sh
 make test GATEWAY_URL=http://172.18.255.127
@@ -67,3 +76,64 @@ Both are published only after lint and the image smoke test pass. To release:
 ```sh
 git tag v1.2.3 && git push origin v1.2.3
 ```
+
+## Test categories
+
+Tests are tagged with [pytest markers](https://docs.pytest.org/en/stable/how-to/mark.html)
+so you can run any subset with `-m <marker>`.
+
+| Marker | CRS Rule | Description |
+|---|---|---|
+| `rules` | | CRS detection coverage |
+| `engine` | | WAF connector behavior |
+| `normal` | | Legitimate traffic (should pass) |
+| `attack` | | Attack payloads (should be blocked 403) |
+| `sqli` | 942 | SQL injection |
+| `xss` | 941 | Cross-site scripting |
+| `lfi` | 930 | Local file inclusion / path traversal |
+| `rce` | 932 | Remote code execution / command injection |
+| `scanner` | 913 | Scanner / bot detection |
+| `log4shell` | 934 | Log4Shell / JNDI injection |
+| `session_fixation` | 943 | Session fixation |
+| `protocol` | 920 | Protocol enforcement + anomaly scoring |
+| `request_smuggling` | 921 | HTTP request smuggling / response splitting |
+| `rfi` | 931 | Remote file inclusion |
+| `php_injection` | 933 | PHP injection |
+| `method_enforcement` | 911 | HTTP method enforcement |
+| `java_attack` | 944 | Java / Spring attack |
+| `generic` | 934 | SSTI, SSRF, Node.js, Ruby, prototype pollution, ORM injection |
+| `multipart` | 922 | Multipart/form-data structural attacks |
+| `chain` | | Multi-step chained attack scenarios |
+| `body_inspection` | | Request body inspection across body framing variants |
+
+## Project structure
+
+```
+testsuite-waf-engine/
+  tests/
+    conftest.py               # fixtures, --url option, auto-markers
+    rules/                    # CRS detection coverage tests
+      test_sqli.py
+      test_xss.py
+      test_lfi.py
+      ...
+    engine/                   # WAF connector behavior tests
+      test_body_inspection.py
+      test_evasion.py
+      test_http_protocol.py
+      ...
+  Makefile                    # local and containerized test targets
+  Dockerfile                  # multi-stage build (python:3.15-alpine)
+  docker-entrypoint.sh        # container entrypoint, runs pytest
+  pyproject.toml              # project metadata, pytest markers, ruff config
+```
+
+## Authors
+
+| Name | GitHub | Role |
+|------|--------|------|
+| zkraus | [@zkraus](https://github.com/zkraus) | Maintainer |
+
+## License
+
+This project is licensed under the [Apache License 2.0](LICENSE).
