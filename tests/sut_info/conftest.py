@@ -2,7 +2,7 @@
 
 Independent of how the operator was installed (Helm, OLM, raw manifests): it
 only needs the namespace the operator Deployment lives in, found the same
-way tests/lifecycle and tests/reproducers do - by the
+way lifecycle/helm and reproducers do - by the
 `control-plane=coraza-controller-manager` label, not a fixed Deployment name.
 """
 
@@ -13,7 +13,7 @@ import pytest
 
 def pytest_addoption(parser):
     # Flag is prefixed sut-info- (not the generic --operator-namespace):
-    # tests/reproducers/engine registers its own equivalent, and
+    # reproducers/engine registers its own equivalent, and
     # pytest_addoption shares one global argparse namespace across every
     # conftest.py collected in a session - unlike fixtures, which resolve
     # per-directory - so an unprefixed name here would collide with theirs

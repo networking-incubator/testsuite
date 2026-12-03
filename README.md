@@ -2,33 +2,45 @@
 
 Set of verification requests for Web Application Firewall.
 
-Tests are split by what a failure means:
-
-- `tests/rules` - CRS detection coverage; a failure is a ruleset or tuning problem.
-- `tests/engine` - WAF connector behavior; a failure is an engine problem.
-
 ## Running locally
 
-Needs [uv](https://docs.astral.sh/uv/). `GATEWAY_URL` points at a deployed
-gateway. Every request is sent with `Host: waf.example.com` by default, so a
-bare-IP `GATEWAY_URL` still routes to the right virtual host; `HOST`
-overrides it, and `HEADERS` adds or overrides any other header. `NAMESPACE`
-and `DEPLOYMENT` are the WAF's Kubernetes namespace and Deployment name,
-needed only to capture pod logs on test failure:
+Needs [uv](https://docs.astral.sh/uv/) and a current `kubectl` context
+pointed at the target cluster. `make test` only runs `sanity` - everything
+else below is a cluster-affecting step run as its own explicit invocation,
+not one flat suite.
+
+A full walkthrough: preflight, install the operator, identify what got
+installed, run the Kubernetes getting-started tutorial, then tear the
+operator back down:
 
 ```sh
-make test GATEWAY_URL=http://172.18.255.127
-make test-attack GATEWAY_URL=http://gateway:10000 HOST=other.example.com
-make test NAMESPACE=waf DEPLOYMENT=coraza
+uv sync
+
+uv run pytest sanity
+uv run pytest lifecycle/helm/test_helm_install_kubernetes.py tests/sut_info
+uv run pytest -x scenarios/getting_started/kubernetes
+uv run pytest lifecycle/helm/test_helm_uninstall.py
 ```
 
-Other targets: `test-true` (legitimate traffic), `test-rules`, `test-engine`,
-`test-multipart`.
+Swap `_kubernetes.py`/`kubernetes` for `_openshift.py`/`openshift` on the
+install step and the tutorial path to target OpenShift instead; uninstall
+(step 5) is the same either way.
+
+Add `--log-cli-level info` to any of the above to see what the suite is
+actually doing: each step's `kubectl`/`helm` calls and their output, printed
+live instead of only on failure. This is enabled by default when running
+from the image (see below).
+
+To scope a run further, pass markers or paths directly, e.g.
+`uv run pytest -m rules`, `uv run pytest -m engine`, `uv run pytest tests/coraza/rules`.
+Pass `--keep-resources` to leave namespaces/objects created by fixtures in
+place after the run, so a repeat run reuses them instead of recreating
+everything from scratch.
 
 ## Linting
 
 [ruff](https://docs.astral.sh/ruff/) handles both linting and formatting, and
-needs no gateway:
+needs no cluster:
 
 ```sh
 make lint        # report problems
@@ -40,34 +52,43 @@ make check       # lint + format --check, what CI runs
 ## Running from an image
 
 ```sh
-make image
-make image-test GATEWAY_URL=http://gateway:10000
+make image-build
 ```
 
-Each `image-*` target mirrors its local counterpart and writes `junit.xml`
-and `report.html` to `./reports` (override with `REPORT_DIR`). `GATEWAY_URL`
-must be reachable from inside the container - for a gateway on the host, pass
-a routable address or `RUN_FLAGS=--network=host`. Set `CONTAINER_ENGINE=docker`
-to build with docker instead of podman; `make image-clean` removes the image
-and the reports.
-
-The image can also be run directly, with extra arguments passed to pytest.
-Reports stay in `/app/reports` inside the container, so the make targets are
-the easier way to get them out:
+builds the image. Run it with `run-image.sh`, which mints a throwaway
+kubeconfig scoped to just your current `kubectl` context (rather than
+mounting your real `~/.kube/config`, which is commonly `0600` and holds
+every cluster you've ever touched) and passes its arguments straight to
+pytest:
 
 ```sh
-podman run --rm -e GATEWAY_URL=http://gateway:10000 \
-    waf-engine-testsuite -m attack -v
+./run-image.sh sanity
+./run-image.sh lifecycle/helm/test_helm_install_kubernetes.py
+REPORT_DIR=./reports ./run-image.sh scenarios/getting_started/kubernetes
+./run-image.sh lifecycle/helm/test_helm_uninstall.py
 ```
+
+Reports stay inside the container and are discarded with it unless
+`REPORT_DIR` is set, in which case `junit.xml`/`report.html` land there.
+`CONTAINER_ENGINE=docker ./run-image.sh ...` uses docker instead of podman.
+
+Running in-cluster (e.g. as a Job) needs no kubeconfig at all - the mounted
+ServiceAccount token is used instead; see `Dockerfile`/`docker-entrypoint.sh`.
+
+## Layout
+
+See [LAYOUT.md](LAYOUT.md) for what each directory covers and which ones
+live outside `tests/`.
 
 ## Published images
 
-Images live in `quay.io/waf/testsuite-waf-engine`:
+Images live in `quay.io/waf/testsuite`:
 
 - `latest`, `1.2.3`, `1.2`, `1` - cut from a `v#.#.#` tag.
 - `devel`, `main-<sha>` - the tip of main, rebuilt on every merge.
 
-Both are published only after lint and the image smoke test pass. To release:
+Both are published only after lint and the image build/smoke check pass. To
+release:
 
 ```sh
 git tag v1.2.3 && git push origin v1.2.3

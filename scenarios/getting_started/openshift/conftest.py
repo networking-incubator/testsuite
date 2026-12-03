@@ -1,10 +1,10 @@
 """pytest fixtures for the OpenShift getting-started tutorial
-(tests/getting_started/openshift).
+(scenarios/getting_started/openshift).
 
 Re-creates _examples/test_getting_started_openshift.sh from its Gateway API
 enablement step onward, applying the same manifests (now plain YAML files in
 manifests/) via oc. The Helm install of the operator itself is covered
-separately by tests/lifecycle. Mirrors tests/getting_started/kubernetes,
+separately by lifecycle/helm. Mirrors scenarios/getting_started/kubernetes,
 swapping kubectl for oc and the OpenShift-specific GatewayClass/project setup.
 """
 
@@ -51,9 +51,10 @@ def manifest(name):
 @pytest.fixture(scope="module", autouse=True)
 def cleanup_namespace(run_cli, tutorial_namespace):
     # Module-scoped, not session-scoped: see the equivalent fixture in
-    # tests/getting_started/kubernetes/conftest.py - deleting this project
-    # must happen while the operator (installed/uninstalled separately by
-    # tests/lifecycle) is still around to clear the Engine CR's finalizer.
+    # scenarios/getting_started/kubernetes/conftest.py - deleting this
+    # project must happen while the operator (installed/uninstalled
+    # separately by lifecycle/helm) is still around to clear the Engine CR's
+    # finalizer.
     yield
     # --timeout bounds oc's own wait, as a backstop in case a CR in this
     # project is stuck in Terminating behind a dead finalizer.

@@ -33,7 +33,8 @@ def capture_deployment_logs(k8s_apps_api, k8s_core_api, namespace, deployment_na
     since = datetime.now(UTC)
 
     logger.warning(
-        f"Capturing deployment log: {namespace=} {deployment_name=} {match_labels=} {label_selector=} {since=}"
+        f"Capturing deployment log: {namespace=} {deployment_name=} {match_labels=} "
+        f"{label_selector=} {since=}"
     )
 
     yield
@@ -77,7 +78,7 @@ def delete_namespace(run_cli, name, keep_resources):
 
     --timeout bounds kubectl's own wait, as a backstop in case something in
     the namespace is stuck in Terminating behind a dead finalizer/webhook
-    (see tests/reproducers/engine).
+    (see reproducers/engine).
     """
     if keep_resources:
         logger.info("keeping namespace %s (--keep-resources)", name)

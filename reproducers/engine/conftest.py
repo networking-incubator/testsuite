@@ -1,5 +1,5 @@
 """pytest options and fixtures for the Engine-stuck-after-uninstall reproducer
-(tests/reproducers/engine).
+(reproducers/engine).
 
 Demonstrates a real coraza-kubernetes-operator bug: the Engine CRD's
 `waf.k8s.coraza.io/network-policy-cleanup` finalizer is only ever cleared by
@@ -47,7 +47,7 @@ def operator_deployment(run_cli, operator_namespace):
 
     Found by its `control-plane=coraza-controller-manager` label rather than
     a fixed name, since the Helm release name (and so the Deployment name)
-    isn't fixed - same approach as tests/lifecycle's version-inspection step.
+    isn't fixed - same approach as lifecycle/helm's version-inspection step.
     """
     result = run_cli(
         "kubectl",

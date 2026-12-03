@@ -53,7 +53,7 @@ def test_engine_delete(k8s_custom_api, engine_test_namespace):
     fetched = _get_or_none(k8s_custom_api, engine_test_namespace, ENGINE_NAME)
     if fetched is not None:
         # A finalizer (e.g. the operator's network-policy-cleanup - see
-        # tests/reproducers/engine) can keep the object around briefly with
+        # reproducers/engine) can keep the object around briefly with
         # deletionTimestamp set instead of removing it outright; that is
         # still a successfully accepted delete.
         assert fetched["metadata"].get("deletionTimestamp"), (

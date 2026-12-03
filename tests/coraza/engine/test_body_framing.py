@@ -11,7 +11,7 @@ pass-through needs an echo endpoint the target app does not yet have.
 """
 
 import pytest
-from conftest import BLOCKED, MALFORMED
+from http_constants import BLOCKED, MALFORMED
 
 
 @pytest.mark.normal

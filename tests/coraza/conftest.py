@@ -13,12 +13,12 @@ session-scoped: the waf-engine Engine applied by deployed_waf carries the
 same network-policy-cleanup finalizer as any other Engine, which only the
 operator's own reconcile loop can clear. Package scope tears this namespace
 down once every test under tests/coraza finishes - well before
-tests/lifecycle uninstalls the operator, given alphabetical collection order
+lifecycle/helm uninstalls the operator, given alphabetical collection order
 (coraza < lifecycle) - rather than at the very end of the whole session,
 which could run after the operator is already gone and leave the namespace
-stuck in Terminating forever (the same failure tests/reproducers/engine
+stuck in Terminating forever (the same failure reproducers/engine
 demonstrates, and the same fix already applied to
-tests/getting_started/kubernetes|openshift's own namespace fixtures).
+scenarios/getting_started/kubernetes|openshift's own namespace fixtures).
 
 gateway_url and deployment_logs below override tests/conftest.py's versions
 of the same name for everything under tests/coraza (closer conftest.py wins
@@ -53,7 +53,7 @@ NAMESPACE = "waf-coraza-test"
 GATEWAY_NAME = "protected-gateway"
 # Istio's Gateway API implementation names the Deployment/Service it
 # provisions for a Gateway "<gateway-name>-istio" (same convention used by
-# tests/getting_started/kubernetes's GATEWAY_SERVICE).
+# scenarios/getting_started/kubernetes's GATEWAY_SERVICE).
 GATEWAY_DEPLOYMENT = f"{GATEWAY_NAME}-istio"
 
 # Classic CRS-triggering SQLi payload, same one used elsewhere in this suite
@@ -218,7 +218,7 @@ def waf_enforcement_probe(gateway_url, waf_enforcement_probe_enabled):
     gateway's own Envoy/WASM filter has pulled and applied that config yet.
     Polls a known CRS-triggering SQLi payload until it actually comes back
     403, rather than trusting Ready alone or a blind sleep (compare
-    tests/getting_started's test_070_wait_for_engine_enforcement).
+    scenarios/getting_started's test_070_wait_for_engine_enforcement).
 
     Toggleable, default on: --no-waf-enforcement-probe or
     WAF_ENFORCEMENT_PROBE=false skips it, for environments where this check
@@ -226,6 +226,7 @@ def waf_enforcement_probe(gateway_url, waf_enforcement_probe_enabled):
     """
     if not waf_enforcement_probe_enabled:
         logger.info("waf_enforcement_probe skipped (--no-waf-enforcement-probe)")
+        time.sleep(10)
         return
 
     deadline = time.monotonic() + 60

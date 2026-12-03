@@ -25,7 +25,7 @@ This test:
      namespace.
 
 Requires: the operator already installed and watching --operator-namespace
-(see tests/lifecycle).
+(see lifecycle/helm).
 """
 
 import os
@@ -155,7 +155,8 @@ def test_engine_delete_hangs_once_operator_is_gone(
             break
         time.sleep(1)
     assert ENGINE_NETWORK_POLICY_FINALIZER in finalizers, (
-        f"operator never added its finalizer to {ENGINE_NAME} - is it actually running and watching {reproducer_namespace}?"
+        f"operator never added its finalizer to {ENGINE_NAME} - is it actually running "
+        f"and watching {reproducer_namespace}?"
     )
 
     result = run_cli(

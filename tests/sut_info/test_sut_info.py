@@ -110,7 +110,8 @@ def test_sut_info(run_cli, k8s_apps_api, k8s_core_api, k8s_custom_api, operator_
 
     if not engines:
         logger.info(
-            " WASM plugin: no Engine resources found yet (apply one to see its accepted configuration)"
+            " WASM plugin: no Engine resources found yet "
+            "(apply one to see its accepted configuration)"
         )
     for engine in engines:
         metadata = engine.get("metadata", {})

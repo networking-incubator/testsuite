@@ -23,6 +23,4 @@ def test_blocked_sqli_is_logged(gateway_url, browser_session):
         params={"name": SQLI},
         timeout=10,
     )
-    assert resp.status_code == 403, (
-        f"SQLi should be blocked (expected 403, got {resp.status_code})"
-    )
+    assert resp.status_code == 403, f"SQLi should be blocked (expected 403, got {resp.status_code})"

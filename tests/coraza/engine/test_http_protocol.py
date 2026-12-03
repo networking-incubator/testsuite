@@ -11,7 +11,7 @@ Expected triggering rules:
 """
 
 import pytest
-from conftest import BROWSER_UA
+from http_constants import BROWSER_UA
 
 
 @pytest.mark.attack

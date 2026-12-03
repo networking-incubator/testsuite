@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 import pytest
 import requests
+from http_constants import BROWSER_UA
 from k8s_helpers import capture_deployment_logs, delete_namespace, ensure_namespace
 from kubernetes import client as k8s_client
 from kubernetes import config as k8s_config
@@ -112,26 +113,9 @@ def gateway_url(request):
     raise ValueError("URL of the gateway was not specified.")
 
 
-BROWSER_UA = (
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-)
-
-# Status codes that mean the WAF stopped the request, as opposed to the
-# backend answering it. Used by tests that can only assert "not blocked",
-# because the app behind the gateway owns the final status code.
-BLOCKED = (403, 413)
-# A malformed request the proxy refused to parse — a framing bug in the
-# test helper, not a WAF decision.
-MALFORMED = 400
-
-
 DIRECTORY_MARKERS = (
     "rules",
     "engine",
-    "lifecycle",
-    "getting_started",
-    "reproducers",
     "sut_info",
     "crd",
 )
@@ -142,18 +126,16 @@ def pytest_collection_modifyitems(items):
 
     A rules/ failure means the ruleset missed or over-matched a payload.
     An engine/ failure means the connector mishandled the request itself.
-    A lifecycle/ failure means installing or uninstalling the operator failed.
-    A getting_started/ failure means the tutorial itself is broken.
-    A reproducers/ test demonstrates a known bug; see its own docstring.
     A sut_info/ failure means the operator's own Deployment/Pod/image
     couldn't be identified at all.
     A crd/ failure means a CRD's own schema/admission is broken, independent
     of any reconciler behavior.
 
-    `reproducers` and `crd` are listed so the nested `engine` part can't
-    match first: path.parts is scanned outer-to-inner and the loop takes the
-    first hit, so tests/reproducers/engine/... gets `reproducers` and
-    tests/crd/engine/... gets `crd`, neither gets `engine`.
+    `crd` is listed so the nested `engine` part can't match first: path.parts
+    is scanned outer-to-inner and the loop takes the first hit, so
+    tests/crd/engine/... gets `crd`, not `engine`. (reproducers/engine and
+    scenarios/getting_started live outside tests/ entirely, so this hook
+    never even sees them.)
     """
     for item in items:
         for part in item.path.parts:
@@ -390,22 +372,22 @@ def shared_namespace(run_cli, keep_resources):
     session (lazily, on first use) instead of once per module or test.
 
     Namespace deletion is slow - and can hang entirely if anything inside
-    picks up a finalizer (see tests/reproducers/engine) - so recreating one
+    picks up a finalizer (see reproducers/engine) - so recreating one
     per test module buys nothing once tests clean up their own objects and
     use unique names, and costs real wall-clock time across the suite.
 
     Tests that need real isolation should keep their own dedicated namespace
-    instead of this one - e.g. tests/getting_started, which exercises actual
-    Gateway/Engine reconciliation and must tear its resources down before
-    tests/lifecycle uninstalls the operator (see that module's own
+    instead of this one - e.g. scenarios/getting_started, which exercises
+    actual Gateway/Engine reconciliation and must tear its resources down
+    before lifecycle/helm uninstalls the operator (see that module's own
     cleanup_namespace fixture and its module-vs-session-scope history).
 
     Because this is session-scoped, its teardown runs at the very end of the
-    whole run - including after tests/lifecycle has uninstalled the operator
+    whole run - including after lifecycle/helm has uninstalled the operator
     - so callers MUST delete whatever they create in here themselves rather
     than relying on this namespace delete for cleanup; otherwise a leftover
     Engine's finalizer can get stranded with nothing left to clear it,
-    exactly the failure mode tests/reproducers/engine demonstrates.
+    exactly the failure mode reproducers/engine demonstrates.
 
     Creation tolerates the namespace already existing (ensure_namespace), and
     teardown is skipped entirely under --keep-resources (delete_namespace) -

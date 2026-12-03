@@ -1,10 +1,10 @@
 """pytest fixtures for the Kubernetes getting-started tutorial
-(tests/getting_started/kubernetes).
+(scenarios/getting_started/kubernetes).
 
 Re-creates _examples/test_getting_started_kubernetes.sh from its namespace
 step onward, applying the same manifests (now plain YAML files in
 manifests/) via kubectl. The Helm install of the operator itself is covered
-separately by tests/lifecycle.
+separately by lifecycle/helm.
 """
 
 import logging
@@ -52,7 +52,7 @@ def manifest(name):
 def cleanup_namespace(run_cli, tutorial_namespace):
     # Module-scoped, not session-scoped: a session-scoped fixture only
     # tears down at the very end of the whole pytest session, which could
-    # run after tests/lifecycle has already uninstalled the operator. The
+    # run after lifecycle/helm has already uninstalled the operator. The
     # Engine/RuleSet/RuleSource CRs in this namespace have finalizers only
     # that operator's controller can clear, so deleting the namespace after
     # it's gone leaves those CRs - and the namespace - stuck in Terminating

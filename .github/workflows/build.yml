@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 env:
-  IMAGE: quay.io/waf/testsuite-waf-engine
+  IMAGE: quay.io/waf/testsuite
 
 jobs:
   # The same checks a pull request runs; nothing is published unless they pass.
