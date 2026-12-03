@@ -1,17 +1,72 @@
+import functools
 import http.client
+import logging
+import os
 import socket
+import subprocess
 from urllib.parse import urlsplit
 
 import pytest
 import requests
+from http_constants import BROWSER_UA
+from k8s_helpers import capture_deployment_logs, delete_namespace, ensure_namespace
+from kubernetes import client as k8s_client
+from kubernetes import config as k8s_config
+
+
+logger = logging.getLogger(__name__)
+
+
+def _format_call(args, kwargs):
+    parts = [repr(a) for a in args]
+    parts += [f"{k}={v!r}" for k, v in kwargs.items()]
+    return ", ".join(parts)
+
+
+class _LoggingApiProxy:
+    """Wraps a kubernetes client API object so every call is logged - the
+    client-call equivalent of run_cli, with no changes needed at any call
+    site, current or future.
+
+    Logs the method and its arguments at INFO before calling it, and the
+    return value at DEBUG after - mirroring run_cli's "$ command" / stdout
+    split. __getattr__ forwards everything else (non-callable attributes,
+    e.g. .api_client) straight through to the wrapped object.
+    """
+
+    def __init__(self, api):
+        self._api = api
+
+    def __getattr__(self, name):
+        attr = getattr(self._api, name)
+        if not callable(attr):
+            return attr
+
+        qualname = f"{type(self._api).__name__}.{name}"
+
+        @functools.wraps(attr)
+        def wrapped(*args, **kwargs):
+            logger.info("k8s: %s(%s)", qualname, _format_call(args, kwargs))
+            result = attr(*args, **kwargs)
+            logger.debug("k8s: %s -> %r", qualname, result)
+            return result
+
+        return wrapped
 
 
 def pytest_addoption(parser):
     parser.addoption(
         "--url",
-        default=None,
-        help="Base URL of the gateway (e.g. http://172.18.255.127). "
-        "Auto-detected from kubectl if omitted.",
+        default=os.environ.get("GATEWAY_URL"),
+        help="Base URL of the gateway (e.g. http://172.18.255.127). Falls back "
+        "to the GATEWAY_URL env var, then auto-detection from kubectl.",
+    )
+    parser.addoption(
+        "--host",
+        default="waf.example.com",
+        help="Host header sent with every request, so a bare-IP --url still "
+        "routes to the right virtual host for day-to-day runs. A Host entry "
+        "in --header overrides this.",
     )
     parser.addoption(
         "--header",
@@ -21,6 +76,33 @@ def pytest_addoption(parser):
         help="Extra header sent with every request (e.g. 'Host: waf.example.com'). "
         "Repeatable. Headers set explicitly by a test take precedence.",
     )
+    parser.addoption(
+        "--namespace",
+        default=os.environ.get("NAMESPACE"),
+        help="Kubernetes namespace of the WAF deployment. Required by the "
+        "deployment_logs fixture. Falls back to the NAMESPACE env var.",
+    )
+    parser.addoption(
+        "--deployment",
+        default=os.environ.get("DEPLOYMENT"),
+        help="Name of the Kubernetes Deployment to read logs from. Required by "
+        "the deployment_logs fixture. Falls back to the DEPLOYMENT env var.",
+    )
+    parser.addoption(
+        "--keep-resources",
+        action="store_true",
+        default=os.environ.get("KEEP_RESOURCES", "").lower() in ("1", "true", "yes"),
+        help="Don't delete namespaces/objects created by fixtures at teardown. "
+        "Combined with those same fixtures' namespace creation now tolerating "
+        "AlreadyExists, a repeat run reuses what the last run left behind "
+        "instead of recreating everything from scratch. Falls back to the "
+        "KEEP_RESOURCES env var.",
+    )
+
+
+@pytest.fixture(scope="session")
+def keep_resources(request):
+    return request.config.getoption("--keep-resources")
 
 
 @pytest.fixture(scope="session")
@@ -31,51 +113,148 @@ def gateway_url(request):
     raise ValueError("URL of the gateway was not specified.")
 
 
-BROWSER_UA = (
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+DIRECTORY_MARKERS = (
+    "rules",
+    "engine",
+    "sut_info",
+    "crd",
 )
-
-# Status codes that mean the WAF stopped the request, as opposed to the
-# backend answering it. Used by tests that can only assert "not blocked",
-# because the app behind the gateway owns the final status code.
-BLOCKED = (403, 413)
-# A malformed request the proxy refused to parse — a framing bug in the
-# test helper, not a WAF decision.
-MALFORMED = 400
 
 
 def pytest_collection_modifyitems(items):
-    """Mark every test with the directory it lives in: rules/ or engine/.
+    """Mark every test with whichever of DIRECTORY_MARKERS it lives under.
 
     A rules/ failure means the ruleset missed or over-matched a payload.
     An engine/ failure means the connector mishandled the request itself.
+    A sut_info/ failure means the operator's own Deployment/Pod/image
+    couldn't be identified at all.
+    A crd/ failure means a CRD's own schema/admission is broken, independent
+    of any reconciler behavior.
+
+    `crd` is listed so the nested `engine` part can't match first: path.parts
+    is scanned outer-to-inner and the loop takes the first hit, so
+    tests/crd/engine/... gets `crd`, not `engine`. (reproducers/engine and
+    scenarios/getting_started live outside tests/ entirely, so this hook
+    never even sees them.)
     """
     for item in items:
-        parent = item.path.parent.name
-        if parent in ("rules", "engine"):
-            item.add_marker(getattr(pytest.mark, parent))
+        for part in item.path.parts:
+            if part in DIRECTORY_MARKERS:
+                item.add_marker(getattr(pytest.mark, part))
+                break
+
+
+@pytest.fixture(scope="session")
+def run_cli():
+    """Run a local CLI command (helm, kubectl, ...), logging it and its output.
+
+    Returns the subprocess.CompletedProcess uninspected - callers assert on
+    .returncode themselves, so failure messages stay specific to each step.
+    Logged at INFO/DEBUG so `pytest --log-cli-level=info` (or a failure's
+    "Captured log call" section) shows exactly what ran, in test order.
+    Session-scoped (it holds no state) so module/session-scoped fixtures
+    elsewhere, like helm_repo, can depend on it too.
+    """
+
+    def run(*args, timeout=120):
+        logger.info("$ %s", " ".join(args))
+        try:
+            result = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            # A hung command (e.g. `kubectl delete namespace` waiting on a
+            # namespace stuck in Terminating behind a dead finalizer/webhook)
+            # would otherwise block the whole test run forever.
+            logger.warning("command timed out after %ss: %s", timeout, " ".join(args))
+            return subprocess.CompletedProcess(
+                args,
+                returncode=124,
+                stdout=exc.stdout or "",
+                stderr=exc.stderr or f"timed out after {timeout}s",
+            )
+        if result.stdout:
+            logger.debug("stdout:\n%s", result.stdout)
+        if result.stderr:
+            logger.debug("stderr:\n%s", result.stderr)
+        return result
+
+    return run
 
 
 @pytest.fixture(scope="session")
 def extra_headers(request):
-    """Headers from --header, as a dict."""
-    headers = {}
+    """Headers from --host and --header, as a dict. An explicit Host in --header wins."""
+    headers = {"Host": request.config.getoption("--host")}
     for item in request.config.getoption("--header"):
         name, sep, value = item.partition(":")
         if not sep or not name.strip():
             raise pytest.UsageError(f"--header expects 'NAME: VALUE', got {item!r}")
-        headers[name.strip()] = value.strip()
+        name = name.strip()
+        headers = {k: v for k, v in headers.items() if k.lower() != name.lower()}
+        headers[name] = value.strip()
     return headers
+
+
+def _truncated_body(body, limit=200):
+    """Render a request body for logging/repr: decode bytes, cap the length.
+
+    A multipart upload's body can be large and partly binary, so this is
+    about "what was roughly sent", not a faithful reproduction.
+    """
+    if body is None:
+        return "<none>"
+    if isinstance(body, bytes):
+        body = body.decode("utf-8", "replace")
+    if len(body) > limit:
+        return f"{body[:limit]!r}...<{len(body) - limit} more bytes>"
+    return repr(body)
+
+
+class HttpClient:
+    """Wraps a requests.Session so every call funnels through request().
+
+    A single chokepoint for hooking HTTP calls made by tests - where any
+    future cross-cutting behavior (logging, retries, metrics) belongs.
+    """
+
+    def __init__(self, session):
+        self._session = session
+        self.last_response = None
+
+    def request(self, method, url, **kwargs):
+        logger.info("http: %s %s %s", method, url, _format_call((), kwargs))
+        self.last_response = self._session.request(method, url, **kwargs)
+        logger.debug("http: %s %s -> %s", method, url, self.last_response.status_code)
+        return self.last_response
+
+    def get(self, url, **kwargs):
+        return self.request("GET", url, **kwargs)
+
+    def post(self, url, **kwargs):
+        return self.request("POST", url, **kwargs)
+
+    def head(self, url, **kwargs):
+        return self.request("HEAD", url, **kwargs)
+
+    def __repr__(self):
+        host = self._session.headers.get("Host", "<no Host header>")
+        if self.last_response is None:
+            last = "no request sent yet"
+        else:
+            request = self.last_response.request
+            last = (
+                f"{request.method} {self.last_response.url} "
+                f"body={_truncated_body(request.body)} -> {self.last_response.status_code}"
+            )
+        return f"<HttpClient host={host!r} last={last}>"
 
 
 @pytest.fixture(scope="session")
 def browser_session(extra_headers):
-    """Requests session with a realistic browser User-Agent."""
-    s = requests.Session()
-    s.headers["User-Agent"] = BROWSER_UA
-    s.headers.update(extra_headers)
-    return s
+    """HTTP client with a realistic browser User-Agent."""
+    session = requests.Session()
+    session.headers["User-Agent"] = BROWSER_UA
+    session.headers.update(extra_headers)
+    return HttpClient(session)
 
 
 class RawResponse:
@@ -140,6 +319,121 @@ def chunked_request(gateway_url, extra_headers):
             connection.close()
 
     return send
+
+
+@pytest.fixture(scope="session")
+def k8s_apps_api():
+    """AppsV1Api client, using whatever kubeconfig/context kubectl would use."""
+    try:
+        k8s_config.load_kube_config()
+    except k8s_config.ConfigException:
+        k8s_config.load_incluster_config()
+    return _LoggingApiProxy(k8s_client.AppsV1Api())
+
+
+@pytest.fixture(scope="session")
+def k8s_core_api():
+    try:
+        k8s_config.load_kube_config()
+    except k8s_config.ConfigException:
+        k8s_config.load_incluster_config()
+    return _LoggingApiProxy(k8s_client.CoreV1Api())
+
+
+@pytest.fixture(scope="session")
+def k8s_custom_api():
+    """CustomObjectsApi client, for CRDs (Engine, RuleSet, RuleSource, ...)
+    with no typed model in the kubernetes client - reads/writes go through
+    plain dicts instead, same shape as `kubectl get ... -o json`.
+    """
+    try:
+        k8s_config.load_kube_config()
+    except k8s_config.ConfigException:
+        k8s_config.load_incluster_config()
+    return _LoggingApiProxy(k8s_client.CustomObjectsApi())
+
+
+@pytest.fixture(scope="session")
+def k8s_version_api():
+    """VersionApi client, for the API server's own /version endpoint."""
+    try:
+        k8s_config.load_kube_config()
+    except k8s_config.ConfigException:
+        k8s_config.load_incluster_config()
+    return _LoggingApiProxy(k8s_client.VersionApi())
+
+
+SHARED_NAMESPACE = "waf-shared-tests"
+
+
+@pytest.fixture(scope="session")
+def shared_namespace(run_cli, keep_resources):
+    """A single namespace reused by most test cases, created once per
+    session (lazily, on first use) instead of once per module or test.
+
+    Namespace deletion is slow - and can hang entirely if anything inside
+    picks up a finalizer (see reproducers/engine) - so recreating one
+    per test module buys nothing once tests clean up their own objects and
+    use unique names, and costs real wall-clock time across the suite.
+
+    Tests that need real isolation should keep their own dedicated namespace
+    instead of this one - e.g. scenarios/getting_started, which exercises
+    actual Gateway/Engine reconciliation and must tear its resources down
+    before lifecycle/helm uninstalls the operator (see that module's own
+    cleanup_namespace fixture and its module-vs-session-scope history).
+
+    Because this is session-scoped, its teardown runs at the very end of the
+    whole run - including after lifecycle/helm has uninstalled the operator
+    - so callers MUST delete whatever they create in here themselves rather
+    than relying on this namespace delete for cleanup; otherwise a leftover
+    Engine's finalizer can get stranded with nothing left to clear it,
+    exactly the failure mode reproducers/engine demonstrates.
+
+    Creation tolerates the namespace already existing (ensure_namespace), and
+    teardown is skipped entirely under --keep-resources (delete_namespace) -
+    together, a repeat run reuses whatever the previous run left behind.
+    """
+    ensure_namespace(run_cli, SHARED_NAMESPACE)
+    yield SHARED_NAMESPACE
+    delete_namespace(run_cli, SHARED_NAMESPACE, keep_resources)
+
+
+@pytest.fixture
+def deployment_logs(request, k8s_apps_api, k8s_core_api):
+    """Log the --deployment pods' output produced during the test.
+
+    Resolves the deployment's pod selector and records the time at setup,
+    then runs the test. At teardown, fetches logs emitted since setup and
+    logs each line at WARNING level, so pytest's own log capture attaches
+    them to the "Captured log call" section on failure with no extra
+    plumbing needed in the test itself.
+    """
+    namespace = request.config.getoption("--namespace")
+    deployment_name = request.config.getoption("--deployment")
+    if not namespace or not deployment_name:
+        logger.warning(
+            "--namespace and --deployment were not both given; deployment_logs "
+            "will not be captured for this test"
+        )
+        yield
+        return
+
+    yield from capture_deployment_logs(k8s_apps_api, k8s_core_api, namespace, deployment_name)
+
+
+@pytest.fixture
+def loggs():
+    logger.debug("debug LOG")
+    logger.info("INFO LOG")
+    logger.warning("warning LOG")
+    logger.error("error LOG")
+    logger.fatal("fatal LOG")
+    yield
+    logger.debug("debug LOG")
+    logger.info("INFO LOG")
+    logger.warning("warning LOG")
+    logger.error("error LOG")
+    logger.fatal("fatal LOG")
 
 
 @pytest.fixture

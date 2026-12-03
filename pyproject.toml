@@ -1,11 +1,12 @@
 [project]
-name = "battle-grounds-tests"
+name = "waf-testsuite"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
     "pytest>=8.0",
     "pytest-html>=4.1",
     "requests>=2.32",
+    "kubernetes>=30.0",
 ]
 
 [tool.ruff]
@@ -37,10 +38,23 @@ parametrize-names-type = "csv"
 
 [tool.pytest.ini_options]
 pythonpath = ["tests"]
-addopts = "-q"
+# lifecycle/helm (installs/uninstalls the operator itself), sanity (preflight
+# checks), reproducers (deliberately breaks a live deployment to demonstrate
+# a known bug), and scenarios (getting-started tutorial walkthroughs) all
+# deliberately live outside tests/, not under it: testpaths scopes bare
+# `pytest`/`make test` to tests/ only, so none of them are discovered unless
+# explicitly named on the command line (e.g. `pytest lifecycle/helm`,
+# `pytest reproducers/engine`, `pytest scenarios/getting_started`). Without
+# this, there would be nothing to stop a bare `pytest` from also scanning
+# (and running) them, since pytest's default collection otherwise walks the
+# whole rootdir.
+testpaths = ["tests"]
+addopts = "-v"
 markers = [
     "rules: CRS detection coverage - applied automatically to tests/rules",
     "engine: WAF connector behavior - applied automatically to tests/engine",
+    "sut_info: SUT identification (operator image/version/WASM plugin) - applied automatically to tests/sut_info",
+    "crd: CRD schema/admission behavior - applied automatically to tests/crd",
     "normal: legitimate traffic that should pass through the WAF",
     "attack: attack payloads that should be blocked (403)",
     "sqli: CRS 942 - SQL injection",
@@ -61,6 +75,14 @@ markers = [
     "chain: multi-step chained attack scenarios",
     "body_inspection: request body inspection across body framing variants",
 ]
+log_file_level="warning"
+#log_cli_level="debug"
+#log_cli="True"
+#log_level="debug"
+
+
+junit_logging="all"
+
 
 [dependency-groups]
 dev = [

@@ -15,7 +15,7 @@ on:
         required: true
 
 env:
-  IMAGE: quay.io/waf/testsuite-waf-engine
+  IMAGE: quay.io/waf/testsuite
 
 jobs:
   # Re-run both checks on the tagged commit; nothing is published unless
@@ -69,11 +69,16 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # The suite needs a gateway to test anything, so just prove the image
-      # starts and that pytest can collect inside it.
+      # The suite needs a real cluster to test anything, so just prove the
+      # image starts and that pytest can collect inside it. The entrypoint
+      # requires cluster access (a readable KUBECONFIG or an in-cluster
+      # ServiceAccount token); collection never touches the cluster, so an
+      # empty placeholder file is enough to get past that gate.
       - name: Smoke test the published image
         run: |
-          docker run --rm -e GATEWAY_URL=http://gateway.invalid \
-            "${IMAGE}:${TAG}" --collect-only -q
+          touch /tmp/kubeconfig
+          docker run --rm -e KUBECONFIG=/kube/config \
+            -v /tmp/kubeconfig:/kube/config:ro \
+            "${IMAGE}:${TAG}" --collect-only -q tests lifecycle sanity reproducers scenarios
         env:
           TAG: ${{ steps.meta.outputs.version }}

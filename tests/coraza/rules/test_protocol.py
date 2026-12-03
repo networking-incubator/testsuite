@@ -11,38 +11,38 @@ Expected triggering rules:
   - 920440: URL file extension is restricted by policy
   - 949111: inbound anomaly score exceeded (early blocking)
 
-An empty User-Agent is detected by 920330 but scores only 2 (notice), so it
-is blocked only alongside another signal - 920350 adds +3, but only when
-the gateway is addressed by a numeric IP. Addressed by name the request is
-allowed, hence the xfail below.
+An empty User-Agent is detected by 920330 but scores only 2 (notice), so on
+its own it isn't enough to block - 920350 adds the +3 needed to cross the
+blocking threshold, but only fires when the Host header is a numeric IP.
+The test forces that regardless of how --url was given, by resolving the
+gateway's hostname to an IP and sending that as the Host header.
 
 A merely non-browser User-Agent matches nothing at PL1 by design; known
 scanner agents are covered by 913100 in tests/rules/test_scanner.py.
 """
 
+import socket
+from urllib.parse import urlsplit
+
 import pytest
 import requests
 
 
-# 920330 scores the empty UA at 2, and the +3 from 920350 only lands when
-# the Host header is a numeric IP, leaving the request under the blocking
-# threshold of 5.
-UA_SCORE_BELOW_THRESHOLD = "empty UA alone scores 2, under the inbound anomaly threshold"
-
-
 @pytest.mark.attack
 @pytest.mark.protocol
-@pytest.mark.xfail(reason=UA_SCORE_BELOW_THRESHOLD, strict=False)
 def test_empty_user_agent(gateway_url, extra_headers):
-    """Empty User-Agent string - triggers 920330, +3 more is needed to block."""
+    """Empty User-Agent + numeric-IP Host - triggers 920330 + 920350, enough to block."""
+    parts = urlsplit(gateway_url)
+    ip = socket.gethostbyname(parts.hostname)
+    host_header = ip if parts.port is None else f"{ip}:{parts.port}"
     resp = requests.get(
         f"{gateway_url}/greet",
         params={"name": "test"},
-        headers={**extra_headers, "User-Agent": ""},
+        headers={**extra_headers, "User-Agent": "", "Host": host_header},
         timeout=10,
     )
     assert resp.status_code == 403, (
-        f"Empty UA should be blocked (expected 403, got {resp.status_code})"
+        f"Empty UA with numeric Host should be blocked (expected 403, got {resp.status_code})"
     )
 
 
