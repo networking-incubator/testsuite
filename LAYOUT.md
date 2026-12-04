@@ -15,16 +15,18 @@
 - `scenarios/getting_started` - the Kubernetes/OpenShift getting-started
   tutorials; a failure means the tutorial itself is broken. Also lives
   outside `tests/`; run explicitly with `pytest scenarios/getting_started`.
+- `info/` - identifies the system under test (operator image/version/WASM
+  plugin, Kubernetes/OpenShift version); a failure means it couldn't be
+  identified at all. Also lives outside `tests/`; run explicitly with
+  `pytest info`.
 - `tests/` - the real suite, split by what a failure means (see each
   marker's description in `pyproject.toml` for the full list):
   - `tests/coraza/rules` - CRS detection coverage; a failure is a ruleset or
     tuning problem.
   - `tests/coraza/engine` - WAF connector behavior; a failure is an engine
     problem.
-  - `tests/sut_info` - identifies the system under test (operator image,
-    version, WASM plugin); a failure means it couldn't be identified at all.
   - `tests/crd` - CRD schema/admission behavior, independent of any
     reconciler behavior.
 
-`sanity/`, `lifecycle/helm`, `reproducers/`, and `scenarios/` all live
-outside `tests/`, so a bare `pytest`/`make test` never discovers them.
+`sanity/`, `lifecycle/helm`, `reproducers/`, `scenarios/`, and `info/` all
+live outside `tests/`, so a bare `pytest`/`make test` never discovers them.

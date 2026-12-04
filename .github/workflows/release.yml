@@ -79,6 +79,6 @@ jobs:
           touch /tmp/kubeconfig
           docker run --rm -e KUBECONFIG=/kube/config \
             -v /tmp/kubeconfig:/kube/config:ro \
-            "${IMAGE}:${TAG}" --collect-only -q tests lifecycle sanity reproducers scenarios
+            "${IMAGE}:${TAG}" --collect-only -q tests lifecycle sanity reproducers scenarios info
         env:
           TAG: ${{ steps.meta.outputs.version }}

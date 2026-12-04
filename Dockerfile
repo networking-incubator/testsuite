@@ -70,6 +70,7 @@ COPY lifecycle ./lifecycle
 COPY sanity ./sanity
 COPY reproducers ./reproducers
 COPY scenarios ./scenarios
+COPY info ./info
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 # Reports land here; mount a volume over it to keep them. Group-writable so

@@ -1,5 +1,5 @@
 """Shared constants for the coraza-kubernetes-operator's CRDs and well-known
-labels, used across tests/crd, reproducers, and tests/sut_info.
+labels, used across tests/crd, reproducers, and info.
 
 A plain importable module, not a conftest.py: pytest treats conftest.py
 specially (per-directory fixture/option registration), and with no
@@ -21,5 +21,5 @@ ENGINE_API_VERSION = f"{API_GROUP}/{API_VERSION}"
 ENGINE_NETWORK_POLICY_FINALIZER = f"{API_GROUP}/network-policy-cleanup"
 
 # Label on the operator's own Deployment/Pod. Independent of the Helm
-# release name, which varies (see tests/sut_info, reproducers/engine).
+# release name, which varies (see info, reproducers/engine).
 OPERATOR_LABEL_SELECTOR = "control-plane=coraza-controller-manager"

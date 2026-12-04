@@ -37,6 +37,7 @@ test runs.
 
 import logging
 import os
+import tempfile
 import time
 
 import pytest
@@ -51,10 +52,6 @@ MANIFESTS_DIR = os.path.join(os.path.dirname(__file__), "manifests")
 NAMESPACE = "waf-coraza-test"
 
 GATEWAY_NAME = "protected-gateway"
-# Istio's Gateway API implementation names the Deployment/Service it
-# provisions for a Gateway "<gateway-name>-istio" (same convention used by
-# scenarios/getting_started/kubernetes's GATEWAY_SERVICE).
-GATEWAY_DEPLOYMENT = f"{GATEWAY_NAME}-istio"
 
 # Classic CRS-triggering SQLi payload, same one used elsewhere in this suite
 # (see tests/coraza/engine/test_deployment_logs.py) to provoke a 403 without
@@ -105,13 +102,72 @@ def _apply(run_cli, namespace, *relative_path):
     )
 
 
+@pytest.fixture(scope="session")
+def gateway_class_name(run_cli):
+    """Which GatewayClass to deploy manifests/app/gateway.yaml against.
+
+    Detected from what's actually installed on the cluster, rather than
+    hardcoded or env-var configured: Istio's "istio" and OpenShift's own
+    Gateway API implementation's "openshift-default" (see
+    scenarios/getting_started/openshift/manifests/gatewayclass.yaml) are both
+    commonly pre-installed GatewayClasses on their respective platforms, so
+    checking which one actually exists is a direct, reliable signal - unlike
+    inferring it from some other proxy like "is this OpenShift" (OpenShift
+    could still be running Istio instead of its own controller).
+    """
+    result = run_cli("kubectl", "get", "gatewayclass", "-o", "name")
+    assert result.returncode == 0, f"kubectl get gatewayclass failed: {result.stderr}"
+    classes = {line.rsplit("/", 1)[-1] for line in result.stdout.splitlines() if line}
+    for candidate in ("istio", "openshift-default"):
+        if candidate in classes:
+            return candidate
+    pytest.fail(
+        f"no supported GatewayClass found (looked for istio, openshift-default; "
+        f"cluster has: {sorted(classes) or 'none'})"
+    )
+
+
 @pytest.fixture(scope="package")
-def deployed_app(run_cli, coraza_namespace):
+def gateway_deployment_name(gateway_class_name):
+    """Name of the Deployment/Service the Gateway API implementation
+    provisions for GATEWAY_NAME.
+
+    "<gateway-name>-<gatewayclass-name>" for both Istio and OpenShift's own
+    controller - same convention observed by
+    scenarios/getting_started/kubernetes|openshift's GATEWAY_SERVICE.
+    """
+    return f"{GATEWAY_NAME}-{gateway_class_name}"
+
+
+def _apply_gateway_manifest(run_cli, namespace, gateway_class_name):
+    """Apply app/gateway.yaml with its gatewayClassName swapped to whatever
+    GatewayClass gateway_class_name detected.
+
+    The manifest file itself hardcodes "istio" as a placeholder - a plain
+    text substitution before applying is enough for this single field, so no
+    templating engine is pulled in for it.
+    """
+    path = os.path.join(MANIFESTS_DIR, "app", "gateway.yaml")
+    with open(path) as f:
+        manifest = f.read()
+    manifest = manifest.replace(
+        "gatewayClassName: istio", f"gatewayClassName: {gateway_class_name}"
+    )
+
+    with tempfile.NamedTemporaryFile("w", suffix=".yaml") as tmp:
+        tmp.write(manifest)
+        tmp.flush()
+        result = run_cli("kubectl", "apply", "-n", namespace, "-f", tmp.name)
+    assert result.returncode == 0, f"kubectl apply of app/gateway.yaml failed: {result.stderr}"
+
+
+@pytest.fixture(scope="package")
+def deployed_app(run_cli, coraza_namespace, gateway_class_name):
     """Apply the echo app plus its Gateways/HTTPRoute (manifests/app) into
     coraza_namespace and wait for them to come up.
     """
     _apply(run_cli, coraza_namespace, "app", "app.yaml")
-    _apply(run_cli, coraza_namespace, "app", "gateway.yaml")
+    _apply_gateway_manifest(run_cli, coraza_namespace, gateway_class_name)
 
     result = run_cli(
         "kubectl",
@@ -134,7 +190,7 @@ def deployed_app(run_cli, coraza_namespace):
             coraza_namespace,
             f"gateway/{gateway}",
             "--for=condition=Programmed",
-            "--timeout=60s",
+            "--timeout=180s",
         )
         assert result.returncode == 0, (
             f"Gateway {gateway} did not become programmed in time: {result.stderr}"
@@ -252,12 +308,14 @@ def waf_enforcement_probe(gateway_url, waf_enforcement_probe_enabled):
 
 
 @pytest.fixture(autouse=True)
-def deployment_logs(k8s_apps_api, k8s_core_api, deployed_waf):
+def deployment_logs(k8s_apps_api, k8s_core_api, deployed_waf, gateway_deployment_name):
     """Log protected-gateway's Envoy pod output produced during the test.
 
     Overrides tests/conftest.py's --namespace/--deployment-driven
     deployment_logs: both are already known here (deployed_waf's namespace,
-    GATEWAY_DEPLOYMENT), so every test under tests/coraza gets this
+    gateway_deployment_name), so every test under tests/coraza gets this
     automatically with nothing to configure.
     """
-    yield from capture_deployment_logs(k8s_apps_api, k8s_core_api, deployed_waf, GATEWAY_DEPLOYMENT)
+    yield from capture_deployment_logs(
+        k8s_apps_api, k8s_core_api, deployed_waf, gateway_deployment_name
+    )

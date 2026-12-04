@@ -36,10 +36,10 @@ jobs:
         run: uv run ruff format --check .
 
       # Catches a broken fixture or a bad marker without needing a gateway or
-      # cluster. sanity/lifecycle/reproducers/scenarios live outside tests/
-      # (testpaths scopes the first, bare invocation to tests/ only), so they
-      # need their own explicit paths to be collected at all.
+      # cluster. sanity/lifecycle/reproducers/scenarios/info live outside
+      # tests/ (testpaths scopes the first, bare invocation to tests/ only),
+      # so they need their own explicit paths to be collected at all.
       - name: Collect tests
         run: |
           uv run pytest --collect-only -q --url http://gateway.invalid
-          uv run pytest sanity lifecycle reproducers scenarios --collect-only -q
+          uv run pytest sanity lifecycle reproducers scenarios info --collect-only -q

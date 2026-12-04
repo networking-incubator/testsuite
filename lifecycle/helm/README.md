@@ -23,9 +23,9 @@ pytest lifecycle/helm/test_helm_install_kubernetes.py   # vanilla Kubernetes
 pytest lifecycle/helm/test_helm_install_openshift.py    # OpenShift/ROSA
 
 # optional: log the installed operator's image/version/Helm release
-# (tests/sut_info/test_sut_info.py - install-method agnostic, so it also
+# (info/test_sut_info.py - install-method agnostic, so it also
 # works after these lifecycle tests; point it at the same namespace)
-SUT_INFO_OPERATOR_NAMESPACE=$HELM_NAMESPACE pytest tests/sut_info/test_sut_info.py
+SUT_INFO_OPERATOR_NAMESPACE=$HELM_NAMESPACE pytest info/test_sut_info.py
 
 # ... run whatever uses the operator ...
 
