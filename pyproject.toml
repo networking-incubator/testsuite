@@ -40,20 +40,26 @@ parametrize-names-type = "csv"
 pythonpath = ["tests"]
 # lifecycle/helm (installs/uninstalls the operator itself), sanity (preflight
 # checks), reproducers (deliberately breaks a live deployment to demonstrate
-# a known bug), and scenarios (getting-started tutorial walkthroughs) all
-# deliberately live outside tests/, not under it: testpaths scopes bare
-# `pytest`/`make test` to tests/ only, so none of them are discovered unless
-# explicitly named on the command line (e.g. `pytest lifecycle/helm`,
-# `pytest reproducers/engine`, `pytest scenarios/getting_started`). Without
-# this, there would be nothing to stop a bare `pytest` from also scanning
-# (and running) them, since pytest's default collection otherwise walks the
-# whole rootdir.
+# a known bug), scenarios (getting-started tutorial walkthroughs), and info
+# (SUT identification) all deliberately live outside tests/, not under it:
+# testpaths scopes bare `pytest`/`make test` to tests/ only, so none of them
+# are discovered unless explicitly named on the command line (e.g.
+# `pytest lifecycle/helm`, `pytest reproducers/engine`,
+# `pytest scenarios/getting_started`, `pytest info`). Without this, there
+# would be nothing to stop a bare `pytest` from also scanning (and running)
+# them, since pytest's default collection otherwise walks the whole rootdir.
 testpaths = ["tests"]
-addopts = "-v"
+# -p loads these as plugins for every invocation (not just tests/),
+# regardless of conftest.py ancestry - see each module's own docstring for
+# why. pytest_test_markers logs each test's setup/call/teardown phase with
+# its nodeid, so --log-file output can be split per test. pytest_test_run_name
+# adds --test-run-name, which names this run's reports/HTML/JUnit/log files
+# after a given run name. pytest_live adds --live, which switches from quiet/
+# file-only logging to live CLI feedback.
+addopts = "-q -p pytest_test_markers -p pytest_test_run_name -p pytest_live"
 markers = [
     "rules: CRS detection coverage - applied automatically to tests/rules",
     "engine: WAF connector behavior - applied automatically to tests/engine",
-    "sut_info: SUT identification (operator image/version/WASM plugin) - applied automatically to tests/sut_info",
     "crd: CRD schema/admission behavior - applied automatically to tests/crd",
     "normal: legitimate traffic that should pass through the WAF",
     "attack: attack payloads that should be blocked (403)",
@@ -75,10 +81,9 @@ markers = [
     "chain: multi-step chained attack scenarios",
     "body_inspection: request body inspection across body framing variants",
 ]
-log_file_level="warning"
-#log_cli_level="debug"
-#log_cli="True"
-#log_level="debug"
+log_file_level="info"
+log_file_format="%(asctime)s %(levelname)-8s %(filename)s:%(lineno)d %(message)s"
+log_file_date_format="%Y-%m-%dT%H:%M:%S"
 
 
 junit_logging="all"

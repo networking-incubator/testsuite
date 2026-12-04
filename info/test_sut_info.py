@@ -16,7 +16,7 @@ test_007_check_installed_version step, generalized two ways:
     same note the script prints before its own Engine-apply step.
 
 Deployment/Pod/Engine are read through the kubernetes client (k8s_apps_api,
-k8s_core_api, k8s_custom_api - see tests/conftest.py) rather than `kubectl get
+k8s_core_api, k8s_custom_api - see conftest.py) rather than `kubectl get
 -o jsonpath=...`: labels and fields come back as plain Python attributes/dict
 keys instead of escaped-dot jsonpath strings, and a missing object raises
 ApiException instead of an empty string to check for. Helm and the current

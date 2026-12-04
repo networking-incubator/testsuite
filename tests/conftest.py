@@ -116,7 +116,6 @@ def gateway_url(request):
 DIRECTORY_MARKERS = (
     "rules",
     "engine",
-    "sut_info",
     "crd",
 )
 
@@ -126,16 +125,14 @@ def pytest_collection_modifyitems(items):
 
     A rules/ failure means the ruleset missed or over-matched a payload.
     An engine/ failure means the connector mishandled the request itself.
-    A sut_info/ failure means the operator's own Deployment/Pod/image
-    couldn't be identified at all.
     A crd/ failure means a CRD's own schema/admission is broken, independent
     of any reconciler behavior.
 
     `crd` is listed so the nested `engine` part can't match first: path.parts
     is scanned outer-to-inner and the loop takes the first hit, so
-    tests/crd/engine/... gets `crd`, not `engine`. (reproducers/engine and
-    scenarios/getting_started live outside tests/ entirely, so this hook
-    never even sees them.)
+    tests/crd/engine/... gets `crd`, not `engine`. (reproducers/engine,
+    scenarios/getting_started, and info live outside tests/ entirely, so this
+    hook never even sees them.)
     """
     for item in items:
         for part in item.path.parts:

@@ -17,7 +17,7 @@ operator back down:
 uv sync
 
 uv run pytest sanity
-uv run pytest lifecycle/helm/test_helm_install_kubernetes.py tests/sut_info
+uv run pytest lifecycle/helm/test_helm_install_kubernetes.py info
 uv run pytest -x scenarios/getting_started/kubernetes
 uv run pytest lifecycle/helm/test_helm_uninstall.py
 ```

@@ -13,7 +13,7 @@ import sys
 import pytest
 
 
-# kubectl: used directly by tests/sut_info and lifecycle/helm.
+# kubectl: used directly by info and lifecycle/helm.
 # helm: used by lifecycle/helm to install/uninstall the operator.
 REQUIRED_BINARIES = ("kubectl", "helm")
 

@@ -1,0 +1,24 @@
+
+function err() {
+    echo "[ERROR] $@" >&2
+    exit 1
+}
+
+if [[ -z ${HELM_CHART} ]]; then
+    err "HELM_CHART not supplied"
+fi
+
+
+VERSION="$(echo ${HELM_CHART} | sed -E 's#.*-([0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?)\.tgz$#\1#')"
+PLAN_NAME="$(basename $0)"
+export TEST_RUN_NAME="${PLAN_NAME}-${VERSION}"
+
+echo "Running  === ${TEST_RUN_NAME} ==="
+
+pytest \
+    lifecycle/helm/test_helm_install_openshift.py \
+    info \
+    \
+    scenarios/getting_started/openshift \
+    \
+    lifecycle/helm/test_helm_uninstall.py
