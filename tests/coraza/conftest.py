@@ -287,7 +287,7 @@ def waf_enforcement_probe(gateway_url, waf_enforcement_probe_enabled):
 
     deadline = time.monotonic() + 300
     status_code = None
-    sleep_interval=2
+    sleep_interval = 2
     while time.monotonic() < deadline:
         try:
             response = requests.get(
