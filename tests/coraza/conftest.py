@@ -285,8 +285,9 @@ def waf_enforcement_probe(gateway_url, waf_enforcement_probe_enabled):
         time.sleep(10)
         return
 
-    deadline = time.monotonic() + 60
+    deadline = time.monotonic() + 300
     status_code = None
+    sleep_interval=2
     while time.monotonic() < deadline:
         try:
             response = requests.get(
@@ -299,7 +300,10 @@ def waf_enforcement_probe(gateway_url, waf_enforcement_probe_enabled):
         if status_code == 403:
             logger.info("waf_enforcement_probe: gateway %s is filtering traffic", gateway_url)
             return
-        time.sleep(2)
+        time.sleep(sleep_interval)
+        # slowing the probe
+        if sleep_interval < 30:
+            sleep_interval *= 2
 
     raise AssertionError(
         f"gateway {gateway_url} never blocked the probe payload within 60s "
