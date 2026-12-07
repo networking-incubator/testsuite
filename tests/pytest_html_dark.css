@@ -1,0 +1,166 @@
+/* Dark theme override for pytest-html self-contained reports.
+   Loaded via --css by pytest_test_run_name.py; pytest-html inlines it into
+   the single HTML file, so this works with --self-contained-html too.
+
+   Selectors below mirror pytest-html's own resources/style.css (v4.2) so
+   each rule wins the cascade on declaration order alone, without !important:
+   - element/class selectors are repeated verbatim at matching specificity
+   - #results-table rows are real <tbody class="results-table-row"> siblings
+     (one per test), so striping targets tbody:nth-of-type(), not tr.
+
+   Palette: WCAG AA-contrast light gray-on-near-black, with the same hue
+   family pytest-html uses for pass/fail/skip so the meaning stays familiar.
+*/
+
+body {
+    background-color: #1e1e1e;
+    color: #d4d4d4;
+}
+
+h1, h2 {
+    color: #f0f0f0;
+}
+
+p {
+    color: #d4d4d4;
+}
+
+a {
+    color: #6cb4ff;
+}
+
+a:visited {
+    color: #b592ff;
+}
+
+/* Environment table */
+
+#environment td {
+    border-color: #3a3a3a;
+}
+
+#environment tr:nth-child(odd) {
+    background-color: #272727;
+}
+
+#environment-header h2:hover::after,
+#environment-header.collapsed h2:hover::after {
+    color: #888;
+}
+
+/* Result colors (pass/fail/skip/etc, used in both filters and table cells) */
+
+span.passed,
+.passed .col-result {
+    color: #79c77a;
+}
+
+span.skipped,
+span.xfailed,
+span.rerun,
+span.retried,
+.skipped .col-result,
+.xfailed .col-result,
+.rerun .col-result,
+.retried .col-result {
+    color: #d9a441;
+}
+
+span.error,
+span.failed,
+span.xpassed,
+.error .col-result,
+.failed .col-result,
+.xpassed .col-result {
+    color: #e5676b;
+}
+
+/* Results table */
+
+#results-table {
+    border-color: #3a3a3a;
+    color: #d4d4d4;
+}
+
+#results-table th,
+#results-table td {
+    border-color: #3a3a3a;
+}
+
+#results-table th {
+    background-color: #2a2a2a;
+    color: #f0f0f0;
+}
+
+/* Each test is its own <tbody>; stripe at that level, not per-<tr>. */
+#results-table tbody.results-table-row:nth-of-type(odd) {
+    background-color: #202020;
+}
+
+#results-table tbody.results-table-row:nth-of-type(even) {
+    background-color: #262626;
+}
+
+#results-table tbody.results-table-row:hover {
+    background-color: #2f2f2f;
+}
+
+.collapsible td:not(.col-links):hover::after {
+    color: #999;
+}
+
+.col-result:hover::after,
+.col-result.collapsed:hover::after {
+    color: #999;
+}
+
+/* Log / extras */
+
+.logwrapper {
+    background-color: #141414;
+}
+
+.logwrapper .logexpander {
+    background-color: #2a2a2a;
+    color: #d4d4d4;
+    border-color: #555;
+}
+
+.logwrapper .logexpander:hover {
+    color: #f0f0f0;
+    border-color: #f0f0f0;
+}
+
+.logwrapper .log {
+    border-color: #3a3a3a;
+    color: #d4d4d4;
+    background-color: #141414;
+}
+
+div.media {
+    border-color: #3a3a3a;
+}
+
+/* Filters / collapse controls */
+
+.filters button,
+.collapse button {
+    color: #d4d4d4;
+}
+
+.filters button:hover,
+.collapse button:hover {
+    color: #f0f0f0;
+}
+
+input.filter {
+    accent-color: #6cb4ff;
+}
+
+::-webkit-scrollbar {
+    background-color: #1e1e1e;
+}
+
+::-webkit-scrollbar-thumb {
+    background-color: #555;
+}

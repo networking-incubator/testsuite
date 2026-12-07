@@ -6,12 +6,14 @@ by hand in shell). See pytest_live.py for live CLI feedback (--log-cli-level/
 -v), a separate, orthogonal concern.
 
 With --test-run-name=foo, this is equivalent to adding:
-  --html=reports/foo.html --self-contained-html
+  --html=reports/foo.html --self-contained-html --css=pytest_html_dark.css
   --junitxml=reports/junit-foo.xml
   --log-file=reports/foo.log
   --log-file-level=info
 (reports/ is created if missing.) Any of those given explicitly on the
-command line always wins - nothing here overrides an explicit choice.
+command line always wins - nothing here overrides an explicit choice. The
+dark --css is only added when --html itself is also being injected, so an
+explicit --html keeps pytest-html's default style unless --css is passed too.
 
 Injects the equivalent flags into the raw command line before pytest parses
 it (pytest_load_initial_conftests), the same mechanism `addopts` itself uses
@@ -28,7 +30,8 @@ doesn't work for something cross-cutting like this.
 import os
 
 
-REPORTS_DIR = "reports"
+REPORTS_DIR = ".reports"
+DARK_CSS = os.path.join(os.path.dirname(__file__), "pytest_html_dark.css")
 
 
 def pytest_addoption(parser):
@@ -72,8 +75,11 @@ def pytest_load_initial_conftests(args):
     if not _option_given(args, "--html"):
         args.append(f"--html={REPORTS_DIR}/{test_run_name}.html")
         args.append("--self-contained-html")
+        args.append("--showlocals")
+        if not _option_given(args, "--css"):
+            args.append(f"--css={DARK_CSS}")
     if not _option_given(args, "--junitxml", "--junit-xml"):
-        args.append(f"--junitxml={REPORTS_DIR}/junit-{test_run_name}.xml")
+        args.append(f"--junitxml={REPORTS_DIR}/{test_run_name}.xml")
     if not _option_given(args, "--log-file"):
         args.append(f"--log-file={REPORTS_DIR}/{test_run_name}.log")
     if not _option_given(args, "--log-file-level"):
