@@ -33,6 +33,10 @@ clean:
 	find . -type d -name '__pycache__' -not -path './.venv/*' -exec rm -rf {} +
 	rm -rf .pytest_cache .ruff_cache
 
+.PHONY: clean-reports
+clean-reports:
+	rm -fr .reports
+
 # --- container image ----------------------------------------------------
 CONTAINER_ENGINE ?= podman
 IMAGE ?= testsuite-waf
