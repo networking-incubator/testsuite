@@ -299,26 +299,26 @@ def waf_enforcement_probe(gateway_url, waf_enforcement_probe_enabled):
     sleep_interval = 2
     while time.monotonic() < deadline:
         try:
-            malicious_response = requests.get(
-                f"{gateway_url}/greet", params={"name": PROBE_SQLI_PAYLOAD}, timeout=10
+            valid_response = requests.get(
+                f"{gateway_url}/greet",
+                params={"name": PROBE_VALID_NAME},
+                headers={"Host": "example.com"},
+                timeout=10,
             )
-            malicious_status = malicious_response.status_code
+            valid_status = valid_response.status_code
         except requests.RequestException as exc:
-            logger.info("waf_enforcement_probe: malicious request failed (%s), retrying", exc)
-            malicious_status = None
-        if malicious_status == 403:
+            logger.info("waf_enforcement_probe: valid request failed (%s), retrying", exc)
+            valid_status = None
+        if valid_status == 200:
             try:
-                valid_response = requests.get(
-                    f"{gateway_url}/greet",
-                    params={"name": PROBE_VALID_NAME},
-                    headers={"Host": "example.com"},
-                    timeout=10,
+                malicious_response = requests.get(
+                    f"{gateway_url}/greet", params={"name": PROBE_SQLI_PAYLOAD}, timeout=10
                 )
-                valid_status = valid_response.status_code
+                malicious_status = malicious_response.status_code
             except requests.RequestException as exc:
-                logger.info("waf_enforcement_probe: valid request failed (%s), retrying", exc)
-                valid_status = None
-            if valid_status == 200:
+                logger.info("waf_enforcement_probe: malicious request failed (%s), retrying", exc)
+                malicious_status = None
+            if malicious_status == 403:
                 logger.info(
                     "waf_enforcement_probe: gateway %s is filtering malicious traffic "
                     "and still allowing valid traffic",
