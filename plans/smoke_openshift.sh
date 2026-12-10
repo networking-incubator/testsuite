@@ -15,7 +15,7 @@ export TEST_RUN_NAME="${PLAN_NAME}-${VERSION}"
 
 echo "Running  === ${TEST_RUN_NAME} ==="
 
-pytest \
+uv run pytest \
     lifecycle/helm/test_helm_install_openshift.py \
     info \
     \

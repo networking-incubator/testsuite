@@ -58,6 +58,10 @@ GATEWAY_NAME = "protected-gateway"
 # depending on anything but the stock CRS ruleset applied by deployed_waf.
 PROBE_SQLI_PAYLOAD = "1' OR '1'='1"
 
+# Benign name, same as tests/coraza/rules/test_normal.py's greet-world case,
+# to confirm the gateway still lets normal traffic through once it's enforcing.
+PROBE_VALID_NAME = "World"
+
 
 def pytest_addoption(parser):
     parser.addoption(
@@ -272,9 +276,13 @@ def waf_enforcement_probe(gateway_url, waf_enforcement_probe_enabled):
     Engine Ready (see deployed_waf) and gateway_url only prove the operator
     accepted the RuleSet and the Gateway has an address - neither says the
     gateway's own Envoy/WASM filter has pulled and applied that config yet.
-    Polls a known CRS-triggering SQLi payload until it actually comes back
-    403, rather than trusting Ready alone or a blind sleep (compare
-    scenarios/getting_started's test_070_wait_for_engine_enforcement).
+    Polls a known CRS-triggering SQLi payload until it comes back 403 AND a
+    benign request still comes back 200, rather than trusting Ready alone or
+    a blind sleep (compare scenarios/getting_started's
+    test_070_wait_for_engine_enforcement). Checking only the malicious
+    payload isn't enough - a gateway can also be blocking everything (e.g.
+    while the WASM filter is still starting up), which would pass the 403
+    check without actually enforcing correctly.
 
     Toggleable, default on: --no-waf-enforcement-probe or
     WAF_ENFORCEMENT_PROBE=false skips it, for environments where this check
@@ -286,28 +294,47 @@ def waf_enforcement_probe(gateway_url, waf_enforcement_probe_enabled):
         return
 
     deadline = time.monotonic() + 300
-    status_code = None
+    malicious_status = None
+    valid_status = None
     sleep_interval = 2
     while time.monotonic() < deadline:
         try:
-            response = requests.get(
+            malicious_response = requests.get(
                 f"{gateway_url}/greet", params={"name": PROBE_SQLI_PAYLOAD}, timeout=10
             )
-            status_code = response.status_code
+            malicious_status = malicious_response.status_code
         except requests.RequestException as exc:
-            logger.info("waf_enforcement_probe: request failed (%s), retrying", exc)
-            status_code = None
-        if status_code == 403:
-            logger.info("waf_enforcement_probe: gateway %s is filtering traffic", gateway_url)
-            return
+            logger.info("waf_enforcement_probe: malicious request failed (%s), retrying", exc)
+            malicious_status = None
+        if malicious_status == 403:
+            try:
+                valid_response = requests.get(
+                    f"{gateway_url}/greet",
+                    params={"name": PROBE_VALID_NAME},
+                    headers={"Host": "example.com"},
+                    timeout=10,
+                )
+                valid_status = valid_response.status_code
+            except requests.RequestException as exc:
+                logger.info("waf_enforcement_probe: valid request failed (%s), retrying", exc)
+                valid_status = None
+            if valid_status == 200:
+                logger.info(
+                    "waf_enforcement_probe: gateway %s is filtering malicious traffic "
+                    "and still allowing valid traffic",
+                    gateway_url,
+                )
+                return
         time.sleep(sleep_interval)
         # slowing the probe
         if sleep_interval < 30:
             sleep_interval *= 2
 
     raise AssertionError(
-        f"gateway {gateway_url} never blocked the probe payload within 60s "
-        f"(last status: {status_code}) - Engine is Ready but not actually filtering traffic"
+        f"gateway {gateway_url} never reached a state where it both blocks the probe "
+        f"payload and allows valid traffic within 300s (last malicious status: "
+        f"{malicious_status}, last valid status: {valid_status}) - Engine is Ready but "
+        f"not actually filtering traffic correctly"
     )
 
 
