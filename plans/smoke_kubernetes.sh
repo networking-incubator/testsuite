@@ -11,11 +11,11 @@ fi
 
 VERSION="$(echo ${HELM_CHART} | sed -E 's#.*-([0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?)\.tgz$#\1#')"
 PLAN_NAME="$(basename $0)"
-TEST_RUN_NAME="${PLAN_NAME}-${VERSION}"
+export TEST_RUN_NAME="${PLAN_NAME}-${VERSION}"
 
 echo "Running  === ${TEST_RUN_NAME} ==="
 
-pytest \
+uv run pytest \
     lifecycle/helm/test_helm_install_kubernetes.py \
     info \
     \
