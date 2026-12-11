@@ -5,8 +5,8 @@ _examples/test_getting_started_kubernetes.sh (its cleanup trap): uninstall
 the Helm release, then delete its namespace.
 
 Covers both Kubernetes and OpenShift - unlike install (see
-test_helm_install_kubernetes.py / test_helm_install_openshift.py), uninstall
-has no OpenShift-specific behavior.
+install_kubernetes.py / install_openshift.py), uninstall has no
+OpenShift-specific behavior.
 """
 
 from _lifecycle import uninstall, wait_namespace_removed

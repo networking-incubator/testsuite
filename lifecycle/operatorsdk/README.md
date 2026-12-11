@@ -19,24 +19,27 @@ cluster (`KUBECONFIG`/current context).
 # (optional) see ../utils/idms to point an image ref at an alternate
 # build location or mirror first
 
-# install the operator from its bundle image and wait for its pods to be Ready
-OPERATORSDK_BUNDLE_IMAGE=quay.io/example/coraza-kubernetes-operator-bundle:v0.7.0-rc.1 \
-pytest lifecycle/operatorsdk/test_operatorsdk_install.py
+# install the operator from its bundle image and wait for its Deployment to be Ready
+WAF_BUNDLE_IMAGE=quay.io/example/coraza-kubernetes-operator-bundle:v0.7.0-rc.1 \
+pytest lifecycle/operatorsdk/install_operatorsdk.py
 
 # ... run whatever uses the operator ...
 
 # uninstall everything run bundle created, and the namespace
-pytest lifecycle/operatorsdk/test_operatorsdk_uninstall.py
+pytest lifecycle/operatorsdk/uninstall_operatorsdk.py
 ```
 
 ## Configuration
 
 Environment variables only (no CLI options - see `conftest.py` for why).
+`WAF_BUNDLE_IMAGE`, `WAF_PACKAGE_NAME`, `WAF_OPERATOR_NAMESPACE`, and
+`WAF_TIMEOUT` are shared across every lifecycle variant (see `../konflux/*`,
+`../catalog`) - set once, then pick whichever install method to run.
 
 | Env var | Default | Meaning |
 |---|---|---|
-| `OPERATORSDK_BUNDLE_IMAGE` | *(required)* | Bundle image ref passed to `operator-sdk run bundle` |
-| `OPERATORSDK_PACKAGE_NAME` | `waf-operator` | OLM package name passed to `operator-sdk cleanup`; must match the `operators.operatorframework.io.bundle.package.v1` label baked into the bundle image |
-| `OPERATORSDK_NAMESPACE` | `openshift-waf` | Namespace the operator is installed into |
+| `WAF_BUNDLE_IMAGE` | *(required)* | Bundle image ref passed to `operator-sdk run bundle` |
+| `WAF_PACKAGE_NAME` | `web-application-firewall` (`DOWNSTREAM_PACKAGE_NAME` in `tests/waf_api.py`) | OLM package name passed to `operator-sdk cleanup`; must match the `operators.operatorframework.io.bundle.package.v1` label baked into the bundle image |
+| `WAF_OPERATOR_NAMESPACE` | `openshift-waf` | Namespace the operator is installed into |
 | `OPERATORSDK_INSTALL_MODE` | *(unset)* | Optional `--install-mode` for `operator-sdk run bundle` (e.g. `OwnNamespace`, `SingleNamespace=<ns>`, `AllNamespaces`) |
-| `OPERATORSDK_TIMEOUT` | `5m` | `--timeout` passed to both `run bundle` and `cleanup` |
+| `WAF_TIMEOUT` | `5m` | `--timeout` passed to both `run bundle` and `cleanup` |

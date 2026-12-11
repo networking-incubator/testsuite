@@ -24,6 +24,7 @@ import os
 import subprocess
 
 import pytest
+from waf_api import DOWNSTREAM_NAMESPACE, DOWNSTREAM_PACKAGE_NAME
 
 
 logger = logging.getLogger(__name__)
@@ -31,20 +32,24 @@ logger = logging.getLogger(__name__)
 
 @pytest.fixture(scope="session")
 def operatorsdk_bundle_image():
-    bundle_image = os.environ.get("OPERATORSDK_BUNDLE_IMAGE")
+    bundle_image = os.environ.get("WAF_BUNDLE_IMAGE")
     if not bundle_image:
-        pytest.fail("OPERATORSDK_BUNDLE_IMAGE is required")
+        pytest.fail("WAF_BUNDLE_IMAGE is required")
     return bundle_image
 
 
 @pytest.fixture(scope="session")
 def operatorsdk_package_name():
-    return os.environ.get("OPERATORSDK_PACKAGE_NAME", "waf-operator")
+    # This is a downstream bundle (see lifecycle/konflux/operatorsdk's
+    # equivalent default), so it defaults to DOWNSTREAM_PACKAGE_NAME - see
+    # tests/waf_api.py - rather than its own literal, so this and
+    # info/test_istio_info.py's CSV lookup can't drift out of sync again.
+    return os.environ.get("WAF_PACKAGE_NAME", DOWNSTREAM_PACKAGE_NAME)
 
 
 @pytest.fixture(scope="session")
 def operatorsdk_namespace():
-    return os.environ.get("OPERATORSDK_NAMESPACE", "openshift-waf")
+    return os.environ.get("WAF_OPERATOR_NAMESPACE", DOWNSTREAM_NAMESPACE)
 
 
 @pytest.fixture(scope="session")
@@ -54,7 +59,7 @@ def operatorsdk_install_mode():
 
 @pytest.fixture(scope="session")
 def operatorsdk_timeout():
-    return os.environ.get("OPERATORSDK_TIMEOUT", "5m")
+    return os.environ.get("WAF_TIMEOUT", "5m")
 
 
 @pytest.fixture(scope="session")

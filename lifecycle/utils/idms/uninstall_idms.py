@@ -1,4 +1,4 @@
-"""Remove the ImageDigestMirrorSet (IDMS) applied by test_idms_deploy.py."""
+"""Remove the ImageDigestMirrorSet (IDMS) applied by install_idms.py."""
 
 
 def test_idms_undeploy(run_cli, idms_name):
@@ -9,7 +9,7 @@ def test_idms_undeploy(run_cli, idms_name):
 def test_machineconfigpools_updated(run_cli):
     # Removing the IDMS also rolls out a MachineConfig update (reverting
     # /etc/containers/registries.conf), so wait for that rollout to finish
-    # before the namespace is torn down by test_operatorsdk_uninstall.py.
+    # before an uninstall step tears the namespace down.
     result = run_cli(
         "kubectl",
         "wait",

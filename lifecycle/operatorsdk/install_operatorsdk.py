@@ -3,7 +3,7 @@
 Installs the operator via `operator-sdk run bundle` (OLM's own bundle
 install path: generates a CatalogSource, OperatorGroup and Subscription,
 and waits for the CSV to reach Succeeded) rather than `helm upgrade
---install`, and waits for the resulting operator pods to become Ready.
+--install`, and waits for the resulting operator Deployment to become Ready.
 """
 
 import pytest
@@ -40,15 +40,38 @@ def test_operatorsdk_run_bundle(
     assert result.returncode == 0, f"operator-sdk run bundle failed: {result.stderr}"
 
 
-def test_operator_pods_ready(run_cli, operatorsdk_namespace):
-    result = run_cli(
+def test_operator_deployment_ready(run_cli, operatorsdk_namespace):
+    # Targets the operator's own Deployment rollout rather than
+    # `kubectl wait pod --all --for=condition=Ready`: `--all` also catches
+    # one-off bundle-unpack/registry pods from `operator-sdk run bundle`
+    # that complete or fail and never satisfy "Ready" - see
+    # ../konflux/operatorsdk/_lifecycle.py's wait_deployment_ready for the
+    # same fix applied there.
+    deploy_result = run_cli(
         "kubectl",
-        "wait",
+        "get",
+        "deploy",
         "-n",
         operatorsdk_namespace,
-        "pod",
-        "--all",
-        "--for=condition=Ready",
-        "--timeout=120s",
+        "-o",
+        "jsonpath={.items[0].metadata.name}",
     )
-    assert result.returncode == 0, f"operator pods not ready in time: {result.stderr}"
+    deploy_name = deploy_result.stdout.strip()
+    assert deploy_result.returncode == 0, (
+        f"could not list Deployments in {operatorsdk_namespace}: {deploy_result.stderr}"
+    )
+    assert deploy_name, f"no Deployment found in {operatorsdk_namespace}"
+
+    result = run_cli(
+        "kubectl",
+        "rollout",
+        "status",
+        f"deployment/{deploy_name}",
+        "-n",
+        operatorsdk_namespace,
+        "--timeout=300s",
+        timeout=360,
+    )
+    assert result.returncode == 0, (
+        f"operator Deployment {deploy_name} not ready in time: {result.stderr}"
+    )

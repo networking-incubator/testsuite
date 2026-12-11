@@ -1,10 +1,10 @@
 """Deploy an ImageDigestMirrorSet (IDMS) to override pull locations.
 
-Utility test, not a correctness check of the operator itself: it lets a CI
-pipeline point image references (the operator image, the bundle image, ...)
-at an alternate build location or mirror, supplied via env vars (see
-conftest.py), before test_operatorsdk_install.py pulls them, and tear the
-mirror back down afterwards with test_idms_undeploy.py.
+Utility test, not a correctness check: points image references (the
+operator image, the bundle image, ...) at an alternate build location or
+mirror, supplied via env vars (see conftest.py), before an install step
+pulls them, and tears the mirror back down afterwards with
+uninstall_idms.py.
 
 IDMS changes are picked up by the node's CRI-O/container runtime config,
 which is why this applies the object and then waits for MachineConfigPool

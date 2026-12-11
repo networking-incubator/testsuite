@@ -1,6 +1,5 @@
-"""Shared helm install/uninstall steps for lifecycle/helm's platform-specific
-test modules (test_helm_install_kubernetes.py, test_helm_install_openshift.py,
-test_helm_uninstall_kubernetes.py, test_helm_uninstall_openshift.py).
+"""Shared helm install/uninstall steps for lifecycle/helm's
+install_kubernetes.py, install_openshift.py, and uninstall.py.
 
 Not a test module itself (no test_ prefix), so pytest never collects it
 directly.

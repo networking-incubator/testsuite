@@ -5,10 +5,23 @@
   outside `tests/`; run it explicitly with `pytest sanity`.
 - `lifecycle/helm` - installs/uninstalls the coraza-kubernetes-operator's
   Helm release itself, rather than sending HTTP traffic through an
-  already-deployed gateway. Install is split into
-  `test_helm_install_kubernetes.py` / `test_helm_install_openshift.py`;
-  uninstall is platform-agnostic (`test_helm_uninstall.py`) - see
-  `lifecycle/helm/README.md`. Also lives outside `tests/`; run explicitly.
+  already-deployed gateway. Install is split into `install_kubernetes.py` /
+  `install_openshift.py`; uninstall is platform-agnostic (`uninstall.py`) -
+  see `lifecycle/helm/README.md`. Also lives outside `tests/`; run explicitly.
+- `lifecycle/operatorsdk` - installs/uninstalls the operator from an OLM
+  bundle via `operator-sdk run bundle`, as an alternative to Helm - see
+  `lifecycle/operatorsdk/README.md`.
+- `lifecycle/catalog` - installs/uninstalls the operator from an
+  already-built FBC catalog image via CatalogSource/Subscription - see
+  `lifecycle/catalog/README.md`.
+- `lifecycle/konflux` - **highly experimental**: installs the operator from
+  pre-GA Konflux-built images (catalog or bare `operator-sdk run bundle`) -
+  see `lifecycle/konflux/README.md`.
+- `lifecycle/misc` - cluster prerequisites the operator needs but this suite
+  doesn't own (Gateway API, Service Mesh) - see each subdirectory's README.
+- `lifecycle/utils` - shared helpers used by the variants above (IDMS
+  mirrors, pull secrets, on-the-fly catalog builds) - see each
+  subdirectory's README.
 - `reproducers/` - known-bug reproductions, e.g. `reproducers/engine`
   deliberately breaks a live deployment to demonstrate a known bug. Also
   lives outside `tests/`; run explicitly with `pytest reproducers/engine`.
@@ -28,5 +41,5 @@
   - `tests/crd` - CRD schema/admission behavior, independent of any
     reconciler behavior.
 
-`sanity/`, `lifecycle/helm`, `reproducers/`, `scenarios/`, and `info/` all
-live outside `tests/`, so a bare `pytest`/`make test` never discovers them.
+`sanity/`, `lifecycle/*`, `reproducers/`, `scenarios/`, and `info/` all live
+outside `tests/`, so a bare `pytest`/`make test` never discovers them.

@@ -6,11 +6,16 @@ SHA256/URL/version.
 Reimplements _examples/test_getting_started_kubernetes.sh's
 test_007_check_installed_version step, generalized two ways:
 
-  - Independent of install method: finds the operator Deployment/Pod by its
-    `control-plane=coraza-controller-manager` label rather than assuming
-    Helm, and reports the Helm release owning it only as a best-effort extra
-    (silently skipped if the operator wasn't installed via Helm, or the
-    `helm` binary isn't on PATH).
+  - Independent of install method and namespace: finds the operator
+    Deployment across every namespace by matching `OPERATOR_NAME_HINT`
+    against its name rather than assuming Helm, a fixed namespace like
+    `coraza-system`, or a `control-plane` label (not every install carries
+    one), then finds its Pod via the Deployment's own selector. Reports the
+    Helm release owning it only as a best-effort extra (silently skipped if
+    the operator wasn't installed via Helm, or the `helm` binary isn't on
+    PATH). `--operator-namespace` / `OPERATOR_NAMESPACE` is optional and only
+    needed to disambiguate if the name matches Deployments in more than one
+    namespace.
   - Looks for an Engine in any namespace rather than assuming one
     particular tutorial's Engine exists; if none are found yet, it logs the
     same note the script prints before its own Engine-apply step.
@@ -30,23 +35,34 @@ import json
 import logging
 
 from kubernetes.client.rest import ApiException
-from waf_api import API_GROUP, API_VERSION, ENGINE_PLURAL, OPERATOR_LABEL_SELECTOR
+from waf_api import API_GROUP, API_VERSION, ENGINE_PLURAL, OPERATOR_NAME_HINT
 
 
 logger = logging.getLogger(__name__)
 
 
 def test_sut_info(run_cli, k8s_apps_api, k8s_core_api, k8s_custom_api, operator_namespace):
-    deployments = k8s_apps_api.list_namespaced_deployment(
-        operator_namespace, label_selector=OPERATOR_LABEL_SELECTOR
-    ).items
-    assert deployments, f"could not locate the operator Deployment in {operator_namespace}"
+    deployments = k8s_apps_api.list_deployment_for_all_namespaces().items
+    deployments = [d for d in deployments if OPERATOR_NAME_HINT in d.metadata.name]
+    if operator_namespace:
+        deployments = [d for d in deployments if d.metadata.namespace == operator_namespace]
+    assert deployments, (
+        f"could not locate the operator Deployment in {operator_namespace or 'any namespace'}"
+    )
+    namespaces = ", ".join(d.metadata.namespace for d in deployments)
+    assert len(deployments) == 1, (
+        f"found operator Deployments in multiple namespaces: {namespaces} "
+        "- pass --operator-namespace to pick one"
+    )
     deployment = deployments[0]
+    namespace = deployment.metadata.namespace
 
-    pods = k8s_core_api.list_namespaced_pod(
-        operator_namespace, label_selector=OPERATOR_LABEL_SELECTOR
-    ).items
-    assert pods, f"could not locate the operator Pod in {operator_namespace}"
+    # Match pods via the Deployment's own selector rather than assuming a
+    # specific label, since that varies by install method/version.
+    match_labels = (deployment.spec.selector.match_labels or {}).items()
+    pod_selector = ",".join(f"{k}={v}" for k, v in match_labels)
+    pods = k8s_core_api.list_namespaced_pod(namespace, label_selector=pod_selector).items
+    assert pods, f"could not locate the operator Pod in {namespace}"
     pod = pods[0]
 
     manager_container = next(
@@ -80,7 +96,7 @@ def test_sut_info(run_cli, k8s_apps_api, k8s_core_api, k8s_custom_api, operator_
     logger.info(" SUT identifiers: coraza-kubernetes-operator")
     logger.info("-" * 66)
     logger.info("  kubeconfig context        : %s", context or "<unknown>")
-    logger.info("  namespace                 : %s", operator_namespace)
+    logger.info("  namespace                 : %s", namespace)
     logger.info("  deployment                : %s", deployment.metadata.name)
     logger.info(
         "  pod                       : %s (node: %s)", pod.metadata.name, node or "<unknown>"
@@ -94,7 +110,7 @@ def test_sut_info(run_cli, k8s_apps_api, k8s_core_api, k8s_custom_api, operator_
     # Best-effort: the operator may not have been installed via Helm at all
     # (OLM, raw manifests), so a missing/failing `helm` here is not an error.
     # No good Python client exists for Helm, so this stays on run_cli.
-    releases = run_cli("helm", "list", "-n", operator_namespace, "-o", "json")
+    releases = run_cli("helm", "list", "-n", namespace, "-o", "json")
     if releases.returncode == 0:
         try:
             for release in json.loads(releases.stdout or "[]"):

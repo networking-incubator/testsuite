@@ -12,18 +12,16 @@ test_engine_stuck_without_operator.py for the reproduction steps.
 import os
 
 import pytest
-from waf_api import OPERATOR_LABEL_SELECTOR
+from waf_api import OPERATOR_LABEL_SELECTOR, detect_operator_namespace
 
 
 MANIFESTS_DIR = os.path.join(os.path.dirname(__file__), "manifests")
 
 
 def pytest_addoption(parser):
-    parser.addoption(
-        "--operator-namespace",
-        default=os.environ.get("OPERATOR_NAMESPACE", "coraza-system"),
-        help="Namespace the coraza-kubernetes-operator is installed into.",
-    )
+    # --operator-namespace itself is registered by the root conftest.py -
+    # shared with info/, which resolves it differently (optional
+    # disambiguator vs. auto-detected here).
     parser.addoption(
         "--reproducer-namespace",
         default=os.environ.get("REPRODUCER_NAMESPACE", "waf-reproducer-engine-stuck"),
@@ -32,8 +30,16 @@ def pytest_addoption(parser):
 
 
 @pytest.fixture(scope="module")
-def operator_namespace(request):
-    return request.config.getoption("--operator-namespace")
+def operator_namespace(request, run_cli):
+    explicit = request.config.getoption("--operator-namespace")
+    if explicit:
+        return explicit
+    detected = detect_operator_namespace(run_cli)
+    assert detected, (
+        "could not auto-detect the operator namespace - pass "
+        "--operator-namespace/OPERATOR_NAMESPACE"
+    )
+    return detected
 
 
 @pytest.fixture(scope="module")

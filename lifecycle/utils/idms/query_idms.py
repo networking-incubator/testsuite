@@ -1,10 +1,9 @@
 """Log the ImageDigestMirrorSet config currently applied to the cluster.
 
-Utility test, not a correctness check: a quick way to confirm (e.g. in CI
-logs, or interactively with `--log-cli-level=info`) exactly what mirror
-config is in effect before/after test_idms_deploy.py / test_idms_undeploy.py,
-or to debug a pull failure against the wrong registry. Logged at INFO
-(unlike run_cli's own DEBUG-level stdout dump) so it shows up without
+Utility test, not a correctness check: confirms (e.g. in CI logs, or
+interactively with `--log-cli-level=info`) what mirror config is in effect
+before/after install_idms.py / uninstall_idms.py, or helps debug a pull
+failure against the wrong registry. Logged at INFO so it shows up without
 needing --log-cli-level=debug.
 """
 

@@ -1,6 +1,6 @@
 """Helm install lifecycle test for the coraza-kubernetes-operator on OpenShift.
 
-Same as test_helm_install_kubernetes.py, except it additionally applies
+Same as install_kubernetes.py, except it additionally applies
 helm_openshift_set_values (openshift.enabled=true by default) so the chart
 skips the hardcoded runAsUser/fsGroup it uses on vanilla Kubernetes - those
 values fall outside the UID/GID range OpenShift's restricted SCC allocates

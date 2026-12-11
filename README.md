@@ -17,9 +17,9 @@ operator back down:
 uv sync
 
 uv run pytest sanity
-uv run pytest lifecycle/helm/test_helm_install_kubernetes.py info
+uv run pytest lifecycle/helm/install_kubernetes.py info
 uv run pytest -x scenarios/getting_started/kubernetes
-uv run pytest lifecycle/helm/test_helm_uninstall.py
+uv run pytest lifecycle/helm/uninstall.py
 ```
 
 Swap `_kubernetes.py`/`kubernetes` for `_openshift.py`/`openshift` on the
@@ -63,9 +63,9 @@ pytest:
 
 ```sh
 ./run-image.sh sanity
-./run-image.sh lifecycle/helm/test_helm_install_kubernetes.py
+./run-image.sh lifecycle/helm/install_kubernetes.py
 REPORT_DIR=./reports ./run-image.sh scenarios/getting_started/kubernetes
-./run-image.sh lifecycle/helm/test_helm_uninstall.py
+./run-image.sh lifecycle/helm/uninstall.py
 ```
 
 Reports stay inside the container and are discarded with it unless
