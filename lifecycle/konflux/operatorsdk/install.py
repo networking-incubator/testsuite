@@ -8,10 +8,11 @@ operator's own ServiceAccount once the CSV installs - re-attached to that
 ServiceAccount after the fact. See _lifecycle.py and
 ../../../../test-bundle-no-catalog.md for the full story.
 
-It also installs servicemeshoperator3 first (unless its EnvoyFilter CRD is
-already present) - the waf operator blocks at startup waiting for it, and
-nothing in its OLM bundle declares that as a dependency yet; see
-../../../../csv-required-istio-api.md.
+The waf operator blocks at startup waiting for Service Mesh's EnvoyFilter
+CRD, and nothing in its OLM bundle declares that as a dependency yet; see
+../../../../csv-required-istio-api.md. Run
+../../misc/servicemesh/test_servicemesh_install.py first if that's not
+already handled on this cluster.
 
 Debugging info (Deployments, Pods, Pod details, relevant CRDs) that used to
 be logged here moved to info/test_resources_info.py: it's install-method
@@ -24,23 +25,10 @@ import pytest
 from _lifecycle import (
     create_pull_secret,
     ensure_namespace,
-    ensure_service_mesh_operator,
     patch_default_sa_pull_secret,
     run_bundle_with_sa_fixup,
     wait_deployment_ready,
 )
-
-
-def test_service_mesh_operator_installed(
-    run_cli, service_mesh_package, service_mesh_channel, service_mesh_source, service_mesh_namespace
-):
-    ensure_service_mesh_operator(
-        run_cli,
-        service_mesh_package,
-        service_mesh_channel,
-        service_mesh_source,
-        service_mesh_namespace,
-    )
 
 
 @pytest.fixture(scope="module", autouse=True)

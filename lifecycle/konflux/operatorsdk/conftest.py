@@ -11,10 +11,12 @@ images - see test_konflux_operatorsdk_install.py and
 ../../../../test-bundle-no-catalog.md for why that needs a fixup *after* the
 CSV installs, not just a `--pull-secret-name` flag up front.
 
-The install test also installs servicemeshoperator3 (OSSM/Sail) first if its
-EnvoyFilter CRD isn't already present - the waf operator blocks at startup
-waiting for it, and nothing in its OLM bundle declares that dependency yet;
-see ../../../../csv-required-istio-api.md.
+The waf operator blocks at startup waiting for Service Mesh's EnvoyFilter
+CRD, and nothing in its OLM bundle declares that dependency yet; see
+../../../../csv-required-istio-api.md. That's handled by
+../../misc/servicemesh, not here - it's independent of this suite's install
+method and needs to run at most once per cluster regardless of how many
+times the waf operator itself is installed/uninstalled.
 
 Config is env-var only (no CLI options), same rationale as lifecycle/helm
 and lifecycle/operatorsdk: a dedicated CI step, not something iterated on
@@ -98,26 +100,6 @@ def operatorsdk_install_mode():
 @pytest.fixture(scope="session")
 def operatorsdk_timeout():
     return os.environ.get("KONFLUX_OPERATORSDK_TIMEOUT", "5m")
-
-
-@pytest.fixture(scope="session")
-def service_mesh_package():
-    return os.environ.get("KONFLUX_SERVICE_MESH_PACKAGE", "servicemeshoperator3")
-
-
-@pytest.fixture(scope="session")
-def service_mesh_channel():
-    return os.environ.get("KONFLUX_SERVICE_MESH_CHANNEL", "stable")
-
-
-@pytest.fixture(scope="session")
-def service_mesh_source():
-    return os.environ.get("KONFLUX_SERVICE_MESH_SOURCE", "redhat-operators")
-
-
-@pytest.fixture(scope="session")
-def service_mesh_namespace():
-    return os.environ.get("KONFLUX_SERVICE_MESH_NAMESPACE", "openshift-operators")
 
 
 @pytest.fixture(scope="session")

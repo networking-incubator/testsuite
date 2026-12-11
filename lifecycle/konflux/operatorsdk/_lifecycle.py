@@ -30,9 +30,6 @@ DEPLOY_WAIT_TIMEOUT = 120
 DEPLOY_POLL_INTERVAL = 3
 NAMESPACE_ACTIVE_TIMEOUT = 90
 NAMESPACE_POLL_INTERVAL = 2
-SERVICE_MESH_CRD = "envoyfilters.networking.istio.io"
-SERVICE_MESH_WAIT_TIMEOUT = 300
-SERVICE_MESH_POLL_INTERVAL = 5
 
 
 def ensure_namespace(run_cli, namespace):
@@ -69,56 +66,6 @@ def ensure_namespace(run_cli, namespace):
     raise AssertionError(
         f"namespace {namespace} did not become Active within "
         f"{NAMESPACE_ACTIVE_TIMEOUT}s (stuck Terminating?)"
-    )
-
-
-def ensure_service_mesh_operator(run_cli, package, channel, source, namespace):
-    """Subscribe to the Service Mesh operator if its EnvoyFilter CRD isn't
-    already on the cluster.
-
-    The waf operator blocks at startup waiting for
-    `envoyfilters.networking.istio.io` (see cmd/manager/crds.go in
-    coraza-kubernetes-operator) but nothing in its OLM bundle declares that
-    as a dependency yet (see ../../../../csv-required-istio-api.md), so a
-    bare `operator-sdk run bundle` install leaves the operator stuck logging
-    "Waiting for required CRDs" unless Service Mesh is already present.
-    Installs cluster-wide (into `namespace`, typically
-    `openshift-operators`), so this is skipped if the CRD already exists -
-    either from a prior run of this fixup or because the cluster admin
-    already manages it.
-    """
-    crd_result = run_cli("kubectl", "get", "crd", SERVICE_MESH_CRD)
-    if crd_result.returncode == 0:
-        logger.info("%s CRD already present; skipping %s install", SERVICE_MESH_CRD, package)
-        return
-
-    subscription_yaml = f"""apiVersion: operators.coreos.com/v1alpha1
-kind: Subscription
-metadata:
-  name: {package}
-  namespace: {namespace}
-spec:
-  channel: {channel}
-  name: {package}
-  source: {source}
-  sourceNamespace: openshift-marketplace
-  installPlanApproval: Automatic
-"""
-    apply_result = run_cli("kubectl", "apply", "-f", "-", input=subscription_yaml)
-    assert apply_result.returncode == 0, (
-        f"failed to create {package} Subscription: {apply_result.stderr}"
-    )
-
-    deadline = time.monotonic() + SERVICE_MESH_WAIT_TIMEOUT
-    while time.monotonic() < deadline:
-        crd_result = run_cli("kubectl", "get", "crd", SERVICE_MESH_CRD)
-        if crd_result.returncode == 0:
-            return
-        time.sleep(SERVICE_MESH_POLL_INTERVAL)
-
-    raise AssertionError(
-        f"{SERVICE_MESH_CRD} CRD did not appear within {SERVICE_MESH_WAIT_TIMEOUT}s "
-        f"after subscribing to {package} - check CSV status in {namespace}"
     )
 
 
