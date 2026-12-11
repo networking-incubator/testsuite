@@ -24,6 +24,7 @@ import os
 import subprocess
 
 import pytest
+from waf_api import DOWNSTREAM_PACKAGE_NAME
 
 
 logger = logging.getLogger(__name__)
@@ -39,7 +40,11 @@ def operatorsdk_bundle_image():
 
 @pytest.fixture(scope="session")
 def operatorsdk_package_name():
-    return os.environ.get("OPERATORSDK_PACKAGE_NAME", "waf-operator")
+    # This is a downstream bundle (see lifecycle/konflux/operatorsdk's
+    # equivalent default), so it defaults to DOWNSTREAM_PACKAGE_NAME - see
+    # tests/waf_api.py - rather than its own literal, so this and
+    # info/test_istio_info.py's CSV lookup can't drift out of sync again.
+    return os.environ.get("OPERATORSDK_PACKAGE_NAME", DOWNSTREAM_PACKAGE_NAME)
 
 
 @pytest.fixture(scope="session")

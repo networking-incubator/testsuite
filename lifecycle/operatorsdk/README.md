@@ -36,7 +36,7 @@ Environment variables only (no CLI options - see `conftest.py` for why).
 | Env var | Default | Meaning |
 |---|---|---|
 | `OPERATORSDK_BUNDLE_IMAGE` | *(required)* | Bundle image ref passed to `operator-sdk run bundle` |
-| `OPERATORSDK_PACKAGE_NAME` | `waf-operator` | OLM package name passed to `operator-sdk cleanup`; must match the `operators.operatorframework.io.bundle.package.v1` label baked into the bundle image |
+| `OPERATORSDK_PACKAGE_NAME` | `web-application-firewall` (`DOWNSTREAM_PACKAGE_NAME` in `tests/waf_api.py`) | OLM package name passed to `operator-sdk cleanup`; must match the `operators.operatorframework.io.bundle.package.v1` label baked into the bundle image |
 | `OPERATORSDK_NAMESPACE` | `openshift-waf` | Namespace the operator is installed into |
 | `OPERATORSDK_INSTALL_MODE` | *(unset)* | Optional `--install-mode` for `operator-sdk run bundle` (e.g. `OwnNamespace`, `SingleNamespace=<ns>`, `AllNamespaces`) |
 | `OPERATORSDK_TIMEOUT` | `5m` | `--timeout` passed to both `run bundle` and `cleanup` |
