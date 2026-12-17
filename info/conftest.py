@@ -16,34 +16,42 @@ scenarios.
 
 import functools
 import logging
-import os
 import subprocess
 
 import pytest
 from kubernetes import client as k8s_client
 from kubernetes import config as k8s_config
+from waf_api import detect_operator_namespace
 
 
 logger = logging.getLogger(__name__)
 
 
-def pytest_addoption(parser):
-    # Flag is prefixed sut-info- (not the generic --operator-namespace):
-    # reproducers/engine registers its own equivalent, and
-    # pytest_addoption shares one global argparse namespace across every
-    # conftest.py collected in a session - unlike fixtures, which resolve
-    # per-directory - so an unprefixed name here would collide with theirs
-    # the moment both subtrees are collected together (e.g. a plain `pytest`).
-    parser.addoption(
-        "--sut-info-operator-namespace",
-        default=os.environ.get("SUT_INFO_OPERATOR_NAMESPACE", "coraza-system"),
-        help="Namespace the coraza-kubernetes-operator is installed into.",
-    )
+@pytest.fixture(scope="session")
+def operator_namespace(request):
+    return request.config.getoption("--operator-namespace")
 
 
 @pytest.fixture(scope="session")
-def operator_namespace(request):
-    return request.config.getoption("--sut-info-operator-namespace")
+def resolved_operator_namespace(operator_namespace, run_cli):
+    """A concrete namespace to query, unlike operator_namespace above (which
+    is only an optional disambiguator - None unless given explicitly).
+
+    test_sut_info.py does its own full-cluster search and only needs
+    operator_namespace to filter an ambiguous result; test_resources_info.py
+    needs an actual namespace up front to query Deployments/Pods/etc. in, so
+    it falls back to waf_api.detect_operator_namespace() - the same
+    upstream/downstream-aware detection reproducers/engine uses - when
+    operator_namespace isn't given.
+    """
+    if operator_namespace:
+        return operator_namespace
+    detected = detect_operator_namespace(run_cli)
+    assert detected, (
+        "could not auto-detect the operator namespace - pass "
+        "--operator-namespace/OPERATOR_NAMESPACE"
+    )
+    return detected
 
 
 @pytest.fixture(scope="session")

@@ -1,0 +1,14 @@
+apiVersion: config.openshift.io/v1
+kind: ImageDigestMirrorSet
+metadata:
+  name: waf-idms-stage
+spec:
+  imageDigestMirrors:
+  - mirrors:
+    - image-rbac-proxy.apps.kflux-prd-rh02.0fk9.p1.openshiftapps.com/redhat-user-workloads/waf-tenant/waf-0-7/waf-operator-bundle
+    # - registry.stage.redhat.io/waf-1/waf-rhel9-operator
+    source: registry.redhat.io/waf-1/waf-rhel9-operator
+  - mirrors:
+    - image-rbac-proxy.apps.kflux-prd-rh02.0fk9.p1.openshiftapps.com/redhat-user-workloads/waf-tenant/waf-0-7/waf-operator-bundle
+    # - registry.stage.redhat.io/waf-1/waf-operator-bundle
+    source: registry.redhat.io/waf-1/waf-operator-bundle

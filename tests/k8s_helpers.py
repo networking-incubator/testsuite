@@ -59,6 +59,27 @@ def capture_deployment_logs(k8s_apps_api, k8s_core_api, namespace, deployment_na
     logger.warning("end of capture deployment")
 
 
+def is_openshift(run_cli):
+    """Whether the target cluster is OpenShift, not a generic Kubernetes
+    distribution (e.g. kind).
+
+    Checked via `clusterversions.config.openshift.io`, the CRD backing
+    `oc get clusterversion` - owned by the Cluster Version Operator, which is
+    present on every OpenShift cluster (including hosted-control-plane
+    variants) and nowhere else. Prefer this over checking for a more
+    specific CRD like MachineConfigPool: that one's absence/presence can
+    vary across OpenShift's own cluster topologies, where ClusterVersion
+    does not.
+
+    Not cached: cheap (`kubectl get crd` - no cluster-wide list), and
+    callers that need it repeatedly within one test session should wrap it
+    in a session-scoped fixture themselves rather than rely on this holding
+    state.
+    """
+    result = run_cli("kubectl", "get", "crd", "clusterversions.config.openshift.io")
+    return result.returncode == 0
+
+
 def ensure_namespace(run_cli, name):
     """Create namespace `name`, or reuse it if it already exists.
 

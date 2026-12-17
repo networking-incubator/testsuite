@@ -12,25 +12,25 @@ There are separate install modules for Kubernetes and OpenShift, since the
 chart needs `openshift.enabled=true` on OpenShift (its hardcoded `runAsUser`/
 `fsGroup` fall outside the UID/GID range OpenShift's restricted SCC allocates
 per namespace, and get the pod rejected otherwise). Uninstall has no
-OpenShift-specific behavior, so there's just one `test_helm_uninstall.py` for
-both. Shared steps live in `_lifecycle.py` (not a test module itself).
+OpenShift-specific behavior, so there's just one `uninstall.py` for both.
+Shared steps live in `_lifecycle.py` (not a test module itself).
 
 ## Running
 
 ```bash
 # install the operator and wait for its pods to be Ready
-pytest lifecycle/helm/test_helm_install_kubernetes.py   # vanilla Kubernetes
-pytest lifecycle/helm/test_helm_install_openshift.py    # OpenShift/ROSA
+pytest lifecycle/helm/install_kubernetes.py   # vanilla Kubernetes
+pytest lifecycle/helm/install_openshift.py    # OpenShift/ROSA
 
 # optional: log the installed operator's image/version/Helm release
 # (info/test_sut_info.py - install-method agnostic, so it also
 # works after these lifecycle tests; point it at the same namespace)
-SUT_INFO_OPERATOR_NAMESPACE=$HELM_NAMESPACE pytest info/test_sut_info.py
+OPERATOR_NAMESPACE=$HELM_NAMESPACE pytest info/test_sut_info.py
 
 # ... run whatever uses the operator ...
 
 # uninstall the release and wait for the namespace to be gone
-pytest lifecycle/helm/test_helm_uninstall.py
+pytest lifecycle/helm/uninstall.py
 ```
 
 Requires `helm` and `kubectl` on `PATH`, pointed at the target cluster
@@ -48,12 +48,12 @@ All configuration is via environment variables (no CLI options - see
 | `HELM_REPO_URL` | `https://networking-incubator.github.io/coraza-kubernetes-operator/` | Helm repo URL to add when `HELM_CHART` is a repo/chart reference |
 | `HELM_NAMESPACE` | `coraza-system` | Namespace the operator is installed into |
 | `HELM_VALUES_FILE` | *(unset)* | Optional path to a Helm values file, passed as `-f` |
-| `HELM_OPENSHIFT_SET_VALUES` | `openshift.enabled=true` | Comma-separated `--set` values applied only by `test_helm_install_openshift.py`, on top of `HELM_VALUES_FILE` |
+| `HELM_OPENSHIFT_SET_VALUES` | `openshift.enabled=true` | Comma-separated `--set` values applied only by `install_openshift.py`, on top of `HELM_VALUES_FILE` |
 
 ### Example: install a locally packaged chart
 
 ```bash
 HELM_CHART=./dist/coraza-kubernetes-operator-0.7.0-rc.1.tgz \
 HELM_NAMESPACE=coraza-system \
-pytest lifecycle/helm/test_helm_install_kubernetes.py
+pytest lifecycle/helm/install_kubernetes.py
 ```

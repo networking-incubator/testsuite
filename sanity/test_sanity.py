@@ -17,9 +17,13 @@ import pytest
 # helm: used by lifecycle/helm to install/uninstall the operator.
 REQUIRED_BINARIES = ("kubectl", "helm")
 
-# oc is only needed by scenarios/getting_started/openshift - not every
-# environment targets OpenShift, so its absence is reported, not failed.
-OPTIONAL_BINARIES = ("oc",)
+# oc: scenarios/getting_started/openshift and lifecycle/konflux/catalog
+# (internal-registry login). opm: lifecycle/konflux/catalog (FBC rendering).
+# skopeo: lifecycle/konflux/catalog (pushing the catalog image through a
+# port-forward, where docker/podman push can't skip TLS verification).
+# Not every environment targets OpenShift or runs that lifecycle variant, so
+# their absence is reported, not failed.
+OPTIONAL_BINARIES = ("oc", "opm", "skopeo")
 
 REQUIRED_PYTHON_PACKAGES = ("pytest", "pytest_html", "requests", "kubernetes")
 
@@ -32,7 +36,8 @@ def test_required_binary_available(binary):
 def test_optional_binaries_reported():
     for binary in OPTIONAL_BINARIES:
         path = shutil.which(binary)
-        print(f"{binary}: {'found at ' + path if path else 'not found (OpenShift tests only)'}")
+        status = f"found at {path}" if path else "not found (some lifecycle variants only)"
+        print(f"{binary}: {status}")
 
 
 @pytest.mark.parametrize("package", REQUIRED_PYTHON_PACKAGES)

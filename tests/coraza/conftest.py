@@ -118,11 +118,18 @@ def gateway_class_name(run_cli):
     checking which one actually exists is a direct, reliable signal - unlike
     inferring it from some other proxy like "is this OpenShift" (OpenShift
     could still be running Istio instead of its own controller).
+
+    "openshift-default" is checked first: on OpenShift, both can end up
+    installed at once (e.g. Service Mesh pulled in as a dependency - see
+    deployed_waf - alongside OpenShift's own Gateway API support), and
+    preferring the platform's own controller over Istio in that case is the
+    more useful default, since it's the one routing through the existing
+    router rather than needing its own LoadBalancer Service.
     """
     result = run_cli("kubectl", "get", "gatewayclass", "-o", "name")
     assert result.returncode == 0, f"kubectl get gatewayclass failed: {result.stderr}"
     classes = {line.rsplit("/", 1)[-1] for line in result.stdout.splitlines() if line}
-    for candidate in ("istio", "openshift-default"):
+    for candidate in ("openshift-default", "istio"):
         if candidate in classes:
             return candidate
     pytest.fail(

@@ -5,7 +5,7 @@ _examples/test_getting_started_kubernetes.sh (test_005_install_operator):
 add the Helm repo, unless --helm-chart is a local packaged chart, then
 install or upgrade the release and wait for its pods to become Ready.
 
-See test_helm_install_openshift.py for the OpenShift variant.
+See install_openshift.py for the OpenShift variant.
 """
 
 import pytest
